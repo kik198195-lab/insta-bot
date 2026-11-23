@@ -13,6 +13,27 @@ DMS = [
     ("В какой программе вы делаете?", True),
 ]
 
+from replies import DM_DOSKA, is_doska_post
+
+# Под постом про «Умную доску» — в директ уходит описание доски с ценой
+assert is_doska_post("🎨 «УМНАЯ ДОСКА» — всё необходимое для урока", "")
+assert is_doska_post("", "https://www.instagram.com/reel/DgC3MErNlMo/")
+assert not is_doska_post("Тренажер «Части речи»", "https://www.instagram.com/reel/Df1maWeIcmz/")
+for c in ["+", "Хочу", "Сколько стоит?", "Доска", "Можно мне?"]:
+    r = classify_comment(c, doska=True)
+    print(f"ДОСКА-КОММЕНТ «{c}» → {r[0]}  | ЛС: {'доска' if r[1] == DM_DOSKA else r[1] and 'другое'}")
+    assert r[1] == DM_DOSKA and "₸" not in r[0]
+assert classify_comment("Спасибо 😍", doska=True)[1] is None
+assert classify_comment("Хочу умную доску")[1] == DM_DOSKA
+assert classify_dm("Сколько стоит умная доска?", True) == DM_DOSKA
+assert classify_dm("Сколько стоит игра?", True) != DM_DOSKA
+assert classify_dm("Доска", True) == DM_DOSKA
+assert classify_dm("Сколько стоит доска для склонения?", True) != DM_DOSKA
+assert classify_dm("Работает на интерактивной доске?", True) != DM_DOSKA
+assert classify_comment("Доска для склонения есть?")[1] != DM_DOSKA
+assert "2700" in DM_DOSKA and "umnaya-doska" not in DM_DOSKA
+print()
+
 for c in COMMENTS:
     r = classify_comment(c)
     print(f"КОММЕНТ «{c}» →", "(пропуск)" if r is None else f"{r[0]}  | ЛС: {'да' if r[1] else 'нет'}")

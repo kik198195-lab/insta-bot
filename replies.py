@@ -55,11 +55,40 @@ DM_PRICES = (
     "• Тренажёры (Морфемная лаборатория, Фонетика, Слоги и ударение, "
     "Доска для склонения, Орфографический тренажёр) и «Оживи свой Казахстан», "
     "«Формативное оценивание» — 2490 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
+    "• «Умная доска» — 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n"
     "• Telegram-канал со ВСЕМИ играми — 12 000 ₸ / 2600 ₽ / 355 000 сум / 2600 сом "
     "(доступ до 31.08.2027, скачанные игры остаются навсегда)\n\n"
     f"📚 Каталог: {CATALOG}\n"
     f"Для покупки напишите в WhatsApp: {WHATSAPP} 💛"
 )
+
+# ---------- «УМНАЯ ДОСКА» ----------
+# Пост про доску узнаём по подписи или по коду поста в ссылке (instagram.com/reel/КОД/)
+DOSKA_POSTS = {"DgC3MErNlMo"}
+COMMENT_REPLY_DOSKA = ("Отправила информацию об «Умной доске» вам в директ 📩 "
+                       "Каталог игр — в шапке профиля ❤️")
+
+DM_DOSKA = (
+    "Здравствуйте! 😊 Спасибо за интерес к «Умной доске»!\n\n"
+    "🎨 «Умная доска» — всё для урока в одном месте:\n"
+    "📐 Математика: геометрические фигуры, схемы к задачам, числовой луч, часы, таймер, состав числа.\n"
+    "✏️ Русский язык: разлиновка тетради, фонетический разбор, состав слова, члены предложения.\n"
+    "🖍 Ручка, перо и маркер пишут плавно, как на настоящей интерактивной доске.\n"
+    "😊 Рефлексия: яркие персонажи для оценки работы на уроке.\n\n"
+    "💰 Цена: 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n\n"
+    f"📚 Каталог всех игр: {CATALOG}\n"
+    f"Для покупки напишите в WhatsApp: {WHATSAPP} 💛"
+)
+
+# «умная доска» или сообщение из одного слова «доска» (но не «Доска для склонения», не «на интерактивной доске»)
+_DOSKA = r"умн\w*\s+доск|^\W*доск[аиуеой]?\W*$"
+
+
+def is_doska_post(caption="", permalink=""):
+    """Пост про «Умную доску»."""
+    return any(code in (permalink or "") for code in DOSKA_POSTS) or \
+        bool(re.search(r"умн\w*\s+доск", caption or "", re.I))
+
 
 DM_COURSE = (
     "Здравствуйте! 😊 Курс «Игры с ИИ» — научитесь сами создавать интерактивные игры для уроков.\n\n"
@@ -145,13 +174,22 @@ def needs_ai(text):
     return len(_words(t)) >= 3 or ("?" in t and len(_words(t)) >= 2)
 
 
-def classify_comment(text):
-    """Возвращает (ответ_в_комментарии, личное_сообщение) или None, если не отвечаем."""
+def classify_comment(text, doska=False):
+    """Возвращает (ответ_в_комментарии, личное_сообщение) или None, если не отвечаем.
+    doska=True — комментарий под постом про «Умную доску»."""
     t = (text or "").strip()
     if not t or _only_mentions(t):
         return None
     if _has(_COURSE, t):
         return COMMENT_REPLY_COURSE, DM_COURSE
+    if doska or _has(_DOSKA, t):
+        if _has(_PROGRAM, t):
+            return "Расскажу подробнее в директ 📩", DM_PROGRAM
+        if _has(_INTEREST, t) or _has(r"доск", t):
+            return COMMENT_REPLY_DOSKA, DM_DOSKA
+        if _has(_THANKS, t) or not re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]", t):
+            return COMMENT_REPLY_THANKS, None
+        return COMMENT_REPLY_DOSKA, DM_DOSKA
     if _has(_PROGRAM, t):
         # Не называем программу — зовём в директ, там рассказываем про курс
         return "Расскажу подробнее в директ 📩", DM_PROGRAM
@@ -169,6 +207,8 @@ def classify_dm(text, first_contact):
     t = (text or "").strip()
     if _has(_COURSE, t):
         return DM_COURSE
+    if _has(_DOSKA, t):
+        return DM_DOSKA
     if _has(_PRICE, t):
         return DM_PRICES
     if _has(_PROGRAM, t):

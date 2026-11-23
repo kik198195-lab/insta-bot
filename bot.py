@@ -23,8 +23,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, HIDE_MODE, PRIVATE_REPLY_CATALOG, classify_comment,
-                     classify_dm, foreign_contact, is_buyer, mentions_dm, needs_ai, with_warning)
+from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
+                     classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, mentions_dm,
+                     needs_ai, with_warning)
 
 API = "https://graph.facebook.com/v23.0"
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
@@ -102,6 +103,7 @@ def handle_comments(me):
     media = call("GET", f"{me['id']}/media", {"fields": "id,caption,timestamp,permalink", "limit": POSTS})["data"]
     done, dm_sent = 0, set()
     for m in media:
+        doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
         comments = get_all(f"{m['id']}/comments", {
             "fields": "id,text,timestamp,username,from,hidden,replies{id,username}",
             "limit": 50,
@@ -130,7 +132,7 @@ def handle_comments(me):
                 continue
             if age > MAX_AGE:
                 continue
-            decision = classify_comment(text)
+            decision = classify_comment(text, doska)
             if not decision:
                 continue
             public, private = decision
@@ -141,8 +143,11 @@ def handle_comments(me):
                     continue
                 if r:
                     public = r
-                    p = ai.dm_reply(text)
-                    private = None if p is None else (p or private or PRIVATE_REPLY_CATALOG)
+                    if private == DM_DOSKA:
+                        pass  # под постом про доску в директ всегда уходит описание доски с ценой
+                    else:
+                        p = ai.dm_reply(text)
+                        private = None if p is None else (p or private or PRIVATE_REPLY_CATALOG)
             text_preview = text.replace("\n", " ")[:60]
             # Сначала личное сообщение: если оно не ушло, в комментарии не пишем «в директ»
             dm_ok = user in dm_sent
