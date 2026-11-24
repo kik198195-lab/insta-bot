@@ -16,8 +16,16 @@ WARNING = ("⚠️ Я пишу только с этого аккаунта @dlya
            "Если вам пишут от моего имени с других номеров — это не я.")
 
 
+TELEGRAM = "https://t.me/+77002147306"
+TELEGRAM_PHONE = "8 700 214 73 06"
+
+# То же предупреждение, но с Telegram — для ответа тем, у кого нет WhatsApp
+WARNING_TG = ("⚠️ Я пишу только с этого аккаунта @dlya.urokov23, мой WhatsApp: 8 776 785 05 25, "
+              f"Telegram: {TELEGRAM_PHONE}. Если вам пишут от моего имени с других номеров — это не я.")
+
+
 def with_warning(text):
-    return text.rstrip() + "\n\n" + WARNING
+    return text.rstrip() + "\n\n" + (WARNING_TG if TELEGRAM_PHONE in text else WARNING)
 
 
 # ---------- СКРЫТИЕ КОММЕНТАРИЕВ ----------
@@ -25,7 +33,7 @@ def with_warning(text):
 HIDE_MODE = "off"
 # Аккаунты конкурентов: их комментарии скрываются, бот им не отвечает (ник маленькими буквами, без @)
 COMPETITORS = {"margarita_diary_"}
-_OUR_NUMBERS = ("77767850525", "87767850525")
+_OUR_NUMBERS = ("77767850525", "87767850525", "77002147306", "87002147306")
 
 # ---------- ОТВЕТЫ В КОММЕНТАРИЯХ (без цен!) ----------
 COMMENT_REPLY_INTEREST = "Отправила каталог игр вам в директ 📩 Также он есть в шапке профиля ❤️"
@@ -117,6 +125,25 @@ DM_PROGRAM = (
     f"WhatsApp: {WHATSAPP}"
 )
 
+# «У меня нет WhatsApp» — даём Telegram, но советуем WhatsApp (там Ильмира отвечает быстрее)
+COMMENT_REPLY_NO_WA = "Отправила вам в директ, как со мной связаться 📩"
+DM_NO_WA = (
+    "Здравствуйте! 😊 Если нет WhatsApp — можно написать мне в Telegram:\n"
+    f"📲 {TELEGRAM_PHONE} ({TELEGRAM})\n\n"
+    "Но, если есть возможность, лучше пишите в WhatsApp — там я отвечаю намного быстрее. "
+    "В Telegram захожу редко, поэтому ответ может задержаться 🙏\n\n"
+    f"WhatsApp: {WHATSAPP} 💛"
+)
+_NO_WA = (r"(нет|не\s*пользуюсь|не\s*установлен\w*|без|не\s*могу\s*(написать\s*)?в)\s*"
+          r"(у\s*меня\s*)?(в\s*)?(ватс?ап\w*|вацап\w*|вотс?ап\w*|воцап\w*|whats\s*app\w*|ватсапп\w*)|"
+          r"(ватс?ап\w*|вацап\w*|вотс?ап\w*|whats\s*app\w*)\s*(у\s*меня\s*)?нет")
+
+
+def is_no_whatsapp(text):
+    """Человек пишет, что у него нет WhatsApp."""
+    return _has(_NO_WA, text or "")
+
+
 DM_GREETING = (
     "Здравствуйте! 😊 Спасибо за сообщение! Я отвечу вам лично в ближайшее время.\n\n"
     f"А пока можно посмотреть каталог игр: {CATALOG}"
@@ -189,6 +216,8 @@ def classify_comment(text, doska=False):
     t = (text or "").strip()
     if not t or _only_mentions(t):
         return None
+    if is_no_whatsapp(t):
+        return COMMENT_REPLY_NO_WA, DM_NO_WA
     if _has(_COURSE, t):
         return COMMENT_REPLY_COURSE, DM_COURSE
     if doska or _has(_DOSKA, t):
@@ -214,6 +243,8 @@ def classify_dm(text, first_contact):
     """Ответ на сообщение в директе или None.
     first_contact=True — человек пишет впервые (мы ему ещё ничего не писали)."""
     t = (text or "").strip()
+    if is_no_whatsapp(t):
+        return DM_NO_WA
     if _has(_COURSE, t):
         return DM_COURSE
     if _has(_DOSKA, t):

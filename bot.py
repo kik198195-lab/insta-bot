@@ -24,8 +24,8 @@ from datetime import datetime, timedelta, timezone
 
 import ai
 from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
-                     classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, mentions_dm,
-                     needs_ai, with_warning)
+                     classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp,
+                     mentions_dm, needs_ai, with_warning)
 
 API = "https://graph.facebook.com/v23.0"
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
@@ -136,7 +136,7 @@ def handle_comments(me):
             if not decision:
                 continue
             public, private = decision
-            if ai.enabled() and needs_ai(text):
+            if ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
                 r = ai.comment_reply(text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
@@ -205,7 +205,7 @@ def handle_dms(me):
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
         reply = classify_dm(text, first_contact=not mine)
-        if ai.enabled() and needs_ai(text):
+        if ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
             history = "\n".join(
                 ("Я: " if x in mine else "Клиент: ") + x.get("message", "")
                 for x in reversed(msgs[len(client_text):len(client_text) + 8]))

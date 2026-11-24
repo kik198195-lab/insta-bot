@@ -46,3 +46,8 @@ for t, first in DMS:
     r = classify_dm(t, first)
     print(f"ДИРЕКТ «{t}» (впервые={first}) →", "(пропуск)" if r is None else r.split("\n")[0] + " … " + r.split("\n")[2][:40])
 print("\nOK")
+
+from replies import DM_NO_WA
+assert classify_dm('У меня нет ватсапа', False) == DM_NO_WA
+assert classify_dm('Сколько стоит?', True) != DM_NO_WA
+
