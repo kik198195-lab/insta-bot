@@ -51,11 +51,49 @@ def _games():
         with urllib.request.urlopen(CATALOG, timeout=20) as r:
             html = r.read().decode("utf-8", "replace")
         rows = re.findall(r'name:"([^"]+)",\s*subject:"([^"]+)",\s*cls:"([^"]+)",\s*desc:"([^"]*)"', html)
-        _games_cache = "\n".join(f"- {n} ({s}, {c} класс): {d}" for n, s, c, d in rows)
+        try:
+            price = _prices(html)
+        except Exception as e:  # не разобрали цены — остаются цены из knowledge.md
+            print("   цены из каталога не разобраны:", e)
+            price = lambda n: ""
+        _games_cache = "\n".join(f"- {n} ({s}, {c} класс)" + (f" — ЦЕНА: {price(n)}" if price(n) else "")
+                                 + f": {d}" for n, s, c, d in rows)
     except Exception as e:  # каталог недоступен — работаем без списка
         print("   каталог недоступен:", e)
         _games_cache = "(список временно недоступен — отправляй в каталог)"
     return _games_cache
+
+
+def _money(p):
+    f = lambda v: f"{v:,}".replace(",", " ")
+    return f"{f(p['kzt'])} ₸ / {f(p['rub'])} ₽ / {f(p['uzs'])} сум / {f(p['kgs'])} сом"
+
+
+def _prices(html):
+    """Цена каждой игры по тем же правилам, что на сайте (функция priceOf в каталоге):
+    поменяли цену в каталоге — бот сразу называет новую."""
+    consts = {k: {a: int(b) for a, b in re.findall(r"(\w+):(\d+)", v)}
+              for k, v in re.findall(r"const (\w+) = \{(kzt:[^}]*)\}", html)}
+    lists = {}
+    for k, v in re.findall(r"const (\w+) = \[([^\]]*)\];", html):
+        names = re.findall(r'"([^"]+)"', v)
+        for spread in re.findall(r"\.\.\.(\w+)", v):
+            names = lists.get(spread, []) + names
+        lists[k] = names
+    expr = re.search(r"const priceOf = g => (.+?);\s*$", html, re.M).group(1)
+    quoted = re.findall(r'"([^"]*)"', expr)
+    expr = re.sub(r'"[^"]*"', "#", expr)  # в названиях бывает «:» — убираем их до разбора
+    rules, qi = [], 0
+    *branches, default = expr.split(":")
+    for b in branches:
+        cond, const = b.rsplit("?", 1)
+        n = cond.count("#")
+        names = set(quoted[qi:qi + n]); qi += n
+        for lst in re.findall(r"(\w+)\.includes\(g\.name\)", cond):
+            names |= set(lists[lst])
+        rules.append((names, consts[const.strip()]))
+    default = consts[default.strip()]
+    return lambda name: _money(next((p for names, p in rules if name in names), default))
 
 
 def _system():
