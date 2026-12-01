@@ -81,6 +81,10 @@ def _prices(html):
             names = lists.get(spread, []) + names
         lists[k] = names
     expr = re.search(r"const priceOf = g => (.+?);\s*$", html, re.M).group(1)
+    # названия, вынесенные в константы: const ZK = "Зимняя копилка…", ZK_MINI = "…";
+    strs = dict(re.findall(r'\b([A-Z][A-Z0-9_]*) = "([^"]*)"', html))
+    expr = re.sub(r"g\.name===([A-Z][A-Z0-9_]*)\b",
+                  lambda m: f'g.name==="{strs[m.group(1)]}"' if m.group(1) in strs else m.group(0), expr)
     quoted = re.findall(r'"([^"]*)"', expr)
     expr = re.sub(r'"[^"]*"', "#", expr)  # в названиях бывает «:» — убираем их до разбора
     rules, qi = [], 0
