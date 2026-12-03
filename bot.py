@@ -7,7 +7,7 @@
 
   IG_TOKEN   — маркер доступа Страницы (бессрочный, обязательно)
   DRY_RUN    — "1": только показать, что бот ответил бы, ничего не отправлять
-  POSTS      — сколько последних публикаций проверять (по умолчанию 15)
+  POSTS      — сколько последних публикаций проверять (по умолчанию 100)
   MAX_AGE_H  — отвечать только на комментарии моложе N часов (по умолчанию 72)
 
 Бот сам понимает, что уже ответил: если под комментарием есть ответ от аккаунта
@@ -30,7 +30,8 @@ from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_DOSKA, HIDE_MODE, PRIV
 API = "https://graph.facebook.com/v23.0"
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
 DRY = os.environ.get("DRY_RUN", "0") == "1"
-POSTS = int(os.environ.get("POSTS", "15"))
+POSTS = int(os.environ.get("POSTS", "100"))
+MAX_REPLIES = 10  # не больше 10 ответов за проверку — Instagram не любит пачки
 MAX_AGE = timedelta(hours=int(os.environ.get("MAX_AGE_H", "72")))
 NOW = datetime.now(timezone.utc)
 DM_WINDOW = timedelta(hours=24)  # Instagram разрешает писать только в течение 24 ч
@@ -100,14 +101,17 @@ def hide(c, user, why):
 
 
 def handle_comments(me):
-    media = call("GET", f"{me['id']}/media", {"fields": "id,caption,timestamp,permalink", "limit": POSTS})["data"]
+    # Комментарии берём сразу вместе с публикациями (2 запроса на 100 постов вместо 100):
+    # старые рилсы часто «выстреливают», и вопросы приходят под ними
+    media = get_all(f"{me['id']}/media", {
+        "fields": "id,caption,timestamp,permalink,"
+                  "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username}}",
+        "limit": 50,
+    }, limit_pages=max(1, -(-POSTS // 50)))[:POSTS]
     done, dm_sent = 0, set()
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
-        comments = get_all(f"{m['id']}/comments", {
-            "fields": "id,text,timestamp,username,from,hidden,replies{id,username}",
-            "limit": 50,
-        })
+        comments = m.get("comments", {}).get("data", [])
         for c in comments:
             user = c.get("username") or c.get("from", {}).get("username", "")
             if user == me["username"]:
@@ -130,8 +134,8 @@ def handle_comments(me):
                 if HIDE_MODE != "off" and not hidden and age <= HIDE_AGE and is_buyer(text):
                     hide(c, user, "покупатель")
                 continue
-            if age > MAX_AGE:
-                continue
+            if age > MAX_AGE or done >= MAX_REPLIES:
+                continue  # остальным ответим при следующей проверке (через минуту)
             decision = classify_comment(text, doska)
             if not decision:
                 continue
