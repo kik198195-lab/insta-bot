@@ -8,7 +8,7 @@
   IG_TOKEN   — маркер доступа Страницы (бессрочный, обязательно)
   DRY_RUN    — "1": только показать, что бот ответил бы, ничего не отправлять
   POSTS      — сколько последних публикаций проверять (по умолчанию 100)
-  MAX_AGE_H  — отвечать только на комментарии моложе N часов (по умолчанию 72)
+  MAX_AGE_H  — отвечать только на комментарии моложе N часов (по умолчанию 60 дней)
 
 Бот сам понимает, что уже ответил: если под комментарием есть ответ от аккаунта
 (бота, SMMBOT или Ильмиры) — пропускает. Поэтому база данных не нужна.
@@ -32,7 +32,9 @@ TOKEN = os.environ.get("IG_TOKEN", "").strip()
 DRY = os.environ.get("DRY_RUN", "0") == "1"
 POSTS = int(os.environ.get("POSTS", "100"))
 MAX_REPLIES = 10  # не больше 10 ответов за проверку — Instagram не любит пачки
-MAX_AGE = timedelta(hours=int(os.environ.get("MAX_AGE_H", "72")))
+MAX_AGE = timedelta(hours=int(os.environ.get("MAX_AGE_H", str(60 * 24))))  # 60 дней — отвечаем на все
+PRIVATE_WINDOW = timedelta(days=7)  # личное сообщение на комментарий Instagram разрешает 7 дней
+FULL = True  # первая проверка запуска читает ВСЕ комментарии, следующие — только 50 свежих
 NOW = datetime.now(timezone.utc)
 DM_WINDOW = timedelta(hours=24)  # Instagram разрешает писать только в течение 24 ч
 WARNING_MARK = "Я пишу только с этого аккаунта"  # есть в каждом сообщении бота
@@ -65,6 +67,18 @@ def get_all(path, params, limit_pages=3):
             break
         with urllib.request.urlopen(nxt, timeout=30) as r:
             page = json.loads(r.read().decode())
+    return out
+
+
+def all_pages(first, max_pages=40):
+    out, page = list(first.get("data", [])), first
+    for _ in range(max_pages):
+        nxt = page.get("paging", {}).get("next")
+        if not nxt:
+            break
+        with urllib.request.urlopen(nxt, timeout=30) as r:
+            page = json.loads(r.read().decode())
+        out += page.get("data", [])
     return out
 
 
@@ -104,14 +118,17 @@ def handle_comments(me):
     # Комментарии берём сразу вместе с публикациями (2 запроса на 100 постов вместо 100):
     # старые рилсы часто «выстреливают», и вопросы приходят под ними
     media = get_all(f"{me['id']}/media", {
-        "fields": "id,caption,timestamp,permalink,"
+        "fields": "id,caption,timestamp,permalink,comments_count,"
                   "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username}}",
         "limit": 50,
     }, limit_pages=max(1, -(-POSTS // 50)))[:POSTS]
     done, dm_sent = 0, set()
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
-        comments = m.get("comments", {}).get("data", [])
+        first = m.get("comments", {})
+        comments = first.get("data", [])
+        if FULL and first.get("paging", {}).get("next") and (m.get("comments_count") or 0) > len(comments):
+            comments = all_pages(first)  # под «выстрелившими» рилсами сотни комментариев
         for c in comments:
             user = c.get("username") or c.get("from", {}).get("username", "")
             if user == me["username"]:
@@ -155,6 +172,8 @@ def handle_comments(me):
             text_preview = text.replace("\n", " ")[:60]
             # Сначала личное сообщение: если оно не ушло, в комментарии не пишем «в директ»
             dm_ok = user in dm_sent
+            if age > PRIVATE_WINDOW:
+                private = None  # старше 7 дней в директ не написать — отвечаем только под комментарием
             if private and not dm_ok:
                 dm_ok = send(f"личное сообщение @{user}", "POST", f"{me['page']}/messages",
                              body={"recipient": {"comment_id": c["id"]},
@@ -233,8 +252,9 @@ GAP = int(os.environ.get("GAP_SEC", "60"))    # пауза между прове
 LAST_START = 6.5 * 60  # GitHub обрывает запуск через 8 минут — позже 6,5 минуты не начинаем
 
 
-def one_pass(me):
-    global NOW
+def one_pass(me, full=False):
+    global NOW, FULL
+    FULL = full
     NOW = datetime.now(timezone.utc)
     errors = 0
     for name, fn in (("Комментарии", handle_comments), ("Директ", handle_dms)):
@@ -257,7 +277,7 @@ def main():
     print(f"Аккаунт @{me['username']}  {'(пробный режим)' if DRY else ''}"
           f"  нейросеть: {'вкл (' + ai.MODEL + ')' if ai.enabled() else 'выкл'}")
     start = time.monotonic()
-    errors = one_pass(me)
+    errors = one_pass(me, full=True)
     for n in range(2, PASSES + 1):
         if time.monotonic() - start + GAP > LAST_START:
             break  # не успеем до обрыва — следующую проверку сделает новый запуск
