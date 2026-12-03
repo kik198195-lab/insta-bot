@@ -30,6 +30,17 @@ _TOOLS = re.compile(r"chat\s?gpt|openai|\bgpt|claude|anthropic|gemini|deepseek|c
 _PAY = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\+?[78][\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b")  # карты/телефоны
 
 
+# Про курс — только если человек сам спросил про курс/обучение (иначе нейросеть путает
+# «Как это сделать?» с «как самой сделать такую игру»)
+_COURSE_OUT = re.compile(r"курс|kurs|«Игры с ИИ»", re.I)
+_COURSE_ASKED = re.compile(r"курс|kurs|научи|обуч|үйрен|үйрет|o[‘'`ʻ]?rgan|o[‘'`ʻ]?rgat|самой|сама? (сделать|делать|создать)",
+                           re.I)
+
+
+def _course_unasked(out, asked):
+    return bool(_COURSE_OUT.search(out)) and not _COURSE_ASKED.search(asked or "")
+
+
 def _risky(out):
     plain = re.sub(r"https?://\S+", "", out)  # разрешённые ссылки (WhatsApp) не считаем номером
     return _TOOLS.search(plain) or _PAY.search(plain)
@@ -123,7 +134,7 @@ def _ask(prompt):
             req = urllib.request.Request(url, data=body, method="POST",
                                          headers={"Content-Type": "application/json", "x-goog-api-key": KEY})
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=30) as r:
                     data = json.loads(r.read().decode())
                 parts = data["candidates"][0]["content"]["parts"]
                 text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
@@ -163,7 +174,7 @@ def comment_reply(text):
     if "ПЕРЕДАТЬ" in out:
         return HANDOFF_COMMENT
     out = _clean(out)
-    if _MONEY.search(out) or _risky(out) or "http" in out or len(out) > 300:
+    if _MONEY.search(out) or _risky(out) or "http" in out or len(out) > 300 or _course_unasked(out, text):
         print("   ответ нейросети отклонён фильтром:", out[:120])
         return ""
     return out
@@ -185,7 +196,7 @@ def dm_reply(text, history=""):
         return HANDOFF_DM
     out = _clean(out)
     links = re.findall(r"https?://\S+", out)
-    if _risky(out) or len(out) > 800 or \
+    if _risky(out) or len(out) > 800 or _course_unasked(out, text + "\n" + history) or \
             any(not (l.startswith(CATALOG.rstrip("/")) or l.startswith(WHATSAPP)) for l in links):
         print("   ответ нейросети отклонён фильтром:", out[:120])
         return ""

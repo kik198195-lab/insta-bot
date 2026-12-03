@@ -138,6 +138,8 @@ def handle_comments(me):
         if FULL and first.get("paging", {}).get("next") and (m.get("comments_count") or 0) > len(comments):
             comments = all_pages(first)  # под «выстрелившими» рилсами сотни комментариев
         for c in comments:
+            if time.monotonic() - START > DEADLINE:
+                return done  # остальное — в следующем запуске
             user = c.get("username") or c.get("from", {}).get("username", "")
             if user == me["username"]:
                 continue
@@ -208,6 +210,8 @@ def handle_dms(me):
     print(f"Переписок в директе проверено: {len(convs)}")
     done = 0
     for cv in convs:
+        if time.monotonic() - START > DEADLINE:
+            break
         msgs = cv.get("messages", {}).get("data", [])  # новые — первыми
         if not msgs:
             continue
@@ -257,6 +261,8 @@ def handle_dms(me):
 
 PASSES = int(os.environ.get("PASSES", "10"))  # проверок за один запуск
 GAP = int(os.environ.get("GAP_SEC", "60"))    # пауза между проверками: 1 минута
+DEADLINE = 7 * 60  # после 7 минут работы новых ответов не начинаем (обрыв — на 8-й)
+START = time.monotonic()
 LAST_START = 6.5 * 60  # GitHub обрывает запуск через 8 минут — позже 6,5 минуты не начинаем
 
 
