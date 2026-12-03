@@ -12,7 +12,7 @@ on:
         default: bot
 
 concurrency:
-  group: insta-bot
+  group: insta-bot-${{ inputs.mode || 'bot' }}   # проверки (test-ai, diag) не мешают боту
   cancel-in-progress: false
 
 jobs:
