@@ -50,12 +50,22 @@ def call(method, path, params=None, body=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        err = e.read().decode(errors="replace")
-        raise RuntimeError(f"{method} {path}: HTTP {e.code} {err}") from None
+    return _open(req, f"{method} {path}")
+
+
+def _open(req, what):
+    """Запрос с повтором: тяжёлые запросы (публикации + комментарии) иногда не успевают."""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            err = e.read().decode(errors="replace")
+            raise RuntimeError(f"{what}: HTTP {e.code} {err}") from None
+        except (TimeoutError, OSError) as e:
+            if attempt == 2:
+                raise RuntimeError(f"{what}: нет ответа ({e})") from None
+            time.sleep(5)
 
 
 def get_all(path, params, limit_pages=3):
@@ -65,8 +75,7 @@ def get_all(path, params, limit_pages=3):
         nxt = page.get("paging", {}).get("next")
         if not nxt:
             break
-        with urllib.request.urlopen(nxt, timeout=30) as r:
-            page = json.loads(r.read().decode())
+        page = _open(nxt, "следующая страница")
     return out
 
 
@@ -76,8 +85,7 @@ def all_pages(first, max_pages=40):
         nxt = page.get("paging", {}).get("next")
         if not nxt:
             break
-        with urllib.request.urlopen(nxt, timeout=30) as r:
-            page = json.loads(r.read().decode())
+        page = _open(nxt, "следующая страница")
         out += page.get("data", [])
     return out
 
@@ -120,8 +128,8 @@ def handle_comments(me):
     media = get_all(f"{me['id']}/media", {
         "fields": "id,caption,timestamp,permalink,comments_count,"
                   "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username}}",
-        "limit": 50,
-    }, limit_pages=max(1, -(-POSTS // 50)))[:POSTS]
+        "limit": 25,
+    }, limit_pages=max(1, -(-POSTS // 25)))[:POSTS]
     done, dm_sent = 0, set()
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
