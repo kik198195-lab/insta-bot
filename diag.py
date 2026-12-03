@@ -45,5 +45,32 @@ def main():
                 print(f"         ↳ {r['timestamp'][5:16]} @{r.get('username')}: {r.get('text','')[:60]}")
 
 
+def scan_old_posts(ig):
+    """Свежие комментарии под старыми публикациями (бот смотрит только последние POSTS)."""
+    url, n, hits = f"{ig['id']}/media", 0, []
+    params = {"fields": "id,timestamp,permalink,comments_count,comments.limit(50){timestamp,username,text,replies{username}}",
+              "limit": 50}
+    page = bot.call("GET", url, params)
+    while True:
+        for m in page.get("data", []):
+            n += 1
+            for c in m.get("comments", {}).get("data", []):
+                if bot.NOW - bot.ts(c["timestamp"]) <= bot.timedelta(hours=48):
+                    ans = any(r.get("username") == ig["username"] for r in c.get("replies", {}).get("data", []))
+                    hits.append((n, m["timestamp"][:10], m.get("comments_count"), c, ans))
+        nxt = page.get("paging", {}).get("next")
+        if not nxt or n >= 200:
+            break
+        import json, urllib.request
+        with urllib.request.urlopen(nxt, timeout=30) as r:
+            page = json.loads(r.read().decode())
+    print()
+    print(f"Просмотрено публикаций: {n}. Комментарии за 48 ч (№ поста по свежести):")
+    for n_, d, cc, c, ans in sorted(hits, key=lambda h: h[3]["timestamp"], reverse=True)[:60]:
+        print(f"  пост №{n_:<3} от {d} (комм. {cc}) {c['timestamp'][5:16]} @{c.get('username')}: "
+              f"{c.get('text','')[:40]!r} {'— ОТВЕЧЕН' if ans else '— БЕЗ ОТВЕТА'}")
+
+
 if __name__ == "__main__":
     main()
+    scan_old_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
