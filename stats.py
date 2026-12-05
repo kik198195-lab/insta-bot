@@ -6,6 +6,8 @@ from collections import Counter
 
 import bot
 
+NOINS = []
+SKIP_REPLIES = True
 METRICS = "views,reach,saved,shares,total_interactions,ig_reels_avg_watch_time"
 
 
@@ -26,16 +28,16 @@ def main():
 
     media = bot.get_all(f"{ig['id']}/media", {
         "fields": "id,timestamp,media_type,media_product_type,like_count,comments_count,caption,is_shared_to_feed",
-        "limit": 50}, limit_pages=1)[:45]
+        "limit": 50}, limit_pages=4)[:200]
 
     print("\nДата        тип    просм  охват  лайк комм сохр репост  ср.просм(с)  подпись")
     for m in media:
         kind = m.get("media_product_type", "")
         met = METRICS if kind == "REELS" else "views,reach,saved,shares,total_interactions"
-        s = ins(m["id"], met)
+        s = ins(m["id"], met) if not NOINS else {}
         if "err" in s:
-            print(f"{m['timestamp'][:10]}  {kind:6} ошибка: {s['err']}")
-            continue
+            NOINS.append(1)
+            s = {}
         avg = s.get("ig_reels_avg_watch_time")
         avg = f"{avg / 1000:.1f}" if isinstance(avg, (int, float)) else "-"
         cap = (m.get("caption") or "").replace("\n", " ")
@@ -46,7 +48,7 @@ def main():
 
     # Сколько ответов бот/аккаунт писал под комментариями по дням
     per_day, same = Counter(), Counter()
-    for m in media[:30]:
+    for m in media[:30] if not SKIP_REPLIES else []:
         cs = bot.get_all(f"{m['id']}/comments",
                          {"fields": "timestamp,username,replies{timestamp,username,text}", "limit": 50}, limit_pages=4)
         for c in cs:
