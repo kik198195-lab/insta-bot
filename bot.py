@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import ai
 from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
-                     classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp,
+                     classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning)
 
 API = "https://graph.facebook.com/v23.0"
@@ -33,6 +33,7 @@ DRY = os.environ.get("DRY_RUN", "0") == "1"
 POSTS = int(os.environ.get("POSTS", "100"))
 MAX_REPLIES = 10  # не больше 10 ответов за проверку — Instagram не любит пачки
 MAX_AGE = timedelta(hours=int(os.environ.get("MAX_AGE_H", str(60 * 24))))  # 60 дней — отвечаем на все
+REPEAT_WINDOW = timedelta(days=7)  # одному человеку публично отвечаем не чаще раза в 7 дней
 PRIVATE_WINDOW = timedelta(days=7)  # личное сообщение на комментарий Instagram разрешает 7 дней
 FULL = True  # первая проверка запуска читает ВСЕ комментарии, следующие — только 50 свежих
 NOW = datetime.now(timezone.utc)
@@ -127,10 +128,17 @@ def handle_comments(me):
     # старые рилсы часто «выстреливают», и вопросы приходят под ними
     media = get_all(f"{me['id']}/media", {
         "fields": "id,caption,timestamp,permalink,comments_count,"
-                  "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username}}",
+                  "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username,timestamp}}",
         "limit": 25,
     }, limit_pages=max(1, -(-POSTS // 25)))[:POSTS]
     done, dm_sent = 0, set()
+    # Кому уже отвечали публично за последние 7 дней (под любой публикацией)
+    answered = set()
+    for m in media:
+        for c in m.get("comments", {}).get("data", []):
+            for r in c.get("replies", {}).get("data", []):
+                if r.get("username") == me["username"] and r.get("timestamp")                         and NOW - ts(r["timestamp"]) <= REPEAT_WINDOW:
+                    answered.add((c.get("username") or "").lower())
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
         first = m.get("comments", {})
@@ -192,8 +200,17 @@ def handle_comments(me):
                     dm_sent.add(user)
             if not dm_ok and mentions_dm(public):
                 public = COMMENT_REPLY_NO_DM
+            if user.lower() in answered:
+                # этому человеку уже отвечали публично на неделе — второй раз не пишем
+                print(f"   без публичного ответа (уже отвечали на неделе) @{user}: {text_preview}")
+                if dm_ok and private:
+                    done += 1
+                continue
+            public = vary(public, c["id"])
             ok = send(f"коммент @{user}: «{text_preview}» → {public}",
                       "POST", f"{c['id']}/replies", {"message": f"@{user} {public}"})
+            if ok:
+                answered.add(user.lower())
             if ok and HIDE_MODE != "off" and is_buyer(text):
                 hide(c, user, "покупатель")
             done += 1
