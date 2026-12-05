@@ -188,6 +188,10 @@ def handle_comments(me):
                         p = ai.dm_reply(text)
                         private = None if p is None else (p or private or PRIVATE_REPLY_CATALOG)
             text_preview = text.replace("\n", " ")[:60]
+            if not private and user.lower() in answered:
+                # просто «спасибо/класс» от того, кому уже отвечали на неделе, — не отвечаем повторно
+                print(f"   пропуск (уже отвечали на неделе) @{user}: {text_preview}")
+                continue
             # Сначала личное сообщение: если оно не ушло, в комментарии не пишем «в директ»
             dm_ok = user in dm_sent
             if age > PRIVATE_WINDOW:
@@ -200,12 +204,6 @@ def handle_comments(me):
                     dm_sent.add(user)
             if not dm_ok and mentions_dm(public):
                 public = COMMENT_REPLY_NO_DM
-            if user.lower() in answered:
-                # этому человеку уже отвечали публично на неделе — второй раз не пишем
-                print(f"   без публичного ответа (уже отвечали на неделе) @{user}: {text_preview}")
-                if dm_ok and private:
-                    done += 1
-                continue
             public = vary(public, c["id"])
             ok = send(f"коммент @{user}: «{text_preview}» → {public}",
                       "POST", f"{c['id']}/replies", {"message": f"@{user} {public}"})
