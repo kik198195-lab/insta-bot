@@ -8,7 +8,7 @@ on:
       mode:
         description: "bot — обычная работа, test-ai — проверить нейросеть, check — поиск конкурента (ничего не отправляют)"
         type: choice
-        options: [bot, test-ai, check, diag]
+        options: [bot, test-ai, check, diag, stats]
         default: bot
 
 concurrency:
@@ -36,5 +36,6 @@ jobs:
             test-ai) python test_ai.py ;;
             check) python check.py ;;
             diag) python diag.py ;;
+            stats) python stats.py ;;
             *) python bot.py ;;
           esac
