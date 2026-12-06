@@ -23,7 +23,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
+from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning)
 
@@ -182,7 +182,7 @@ def handle_comments(me):
                     continue
                 if r:
                     public = r
-                    if private == DM_DOSKA:
+                    if private in (DM_DOSKA, DM_BUKVAR):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)

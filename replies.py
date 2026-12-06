@@ -107,6 +107,19 @@ DM_INDEP = (
 )
 COMMENT_REPLY_INDEP = "Отправила информацию об игре к 16 декабря вам в директ 📩"
 
+# Праздник «Прощай, Букварь!» (рилс «Напишите «БУКВАРЬ»»)
+_BUKVAR = r"букв[аa]р"
+DM_BUKVAR = (
+    "Здравствуйте! 😊 Спасибо за интерес!\n\n"
+    "📚 Праздник «Прощай, Букварь!» для 1 класса — готовый сценарий в одном файле: "
+    "говорящие Букварь и Обучение Грамоте, парад букв в коронах, игры (гласные — Снегурочке, согласные — Снежинке), "
+    "короны для печати 5 цветов, конструктор дипломов и приглашения для родителей.\n"
+    "💰 2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом\n\n"
+    f"Чтобы заказать, напишите «Букварь» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+COMMENT_REPLY_BUKVAR = "Отправила информацию о празднике «Прощай, Букварь!» вам в директ 📩"
+
 DM_PRICES = (
     "Здравствуйте! 😊\n\n"
     "💰 Цены:\n"
@@ -281,6 +294,8 @@ def classify_comment(text, doska=False):
         if _has(_THANKS, t) or not re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]", t):
             return COMMENT_REPLY_THANKS, None
         return COMMENT_REPLY_DOSKA, DM_DOSKA
+    if _has(_BUKVAR, t):
+        return COMMENT_REPLY_BUKVAR, DM_BUKVAR
     if _has(_INDEP, t):
         return COMMENT_REPLY_INDEP, DM_INDEP
     if _has(_PROGRAM, t):
@@ -304,6 +319,8 @@ def classify_dm(text, first_contact):
         return DM_COURSE
     if _has(_DOSKA, t):
         return DM_DOSKA
+    if _has(_BUKVAR, t):
+        return DM_BUKVAR
     if _has(_INDEP, t):
         return DM_INDEP
     if _has(_PRICE, t):
