@@ -33,7 +33,8 @@ assert classify_dm("Работает на интерактивной доске?
 assert classify_comment("Доска для склонения есть?")[1] != DM_DOSKA
 assert "2700" in DM_DOSKA and "umnaya-doska" not in DM_DOSKA
 from replies import DM_PRICES
-assert "не входит только тренажёр «Читай и догоняй!»" in DM_PRICES
+assert "не входят тренажёры «Читай и догоняй!» и «Техника чтения»" in DM_PRICES
+assert "1 год — 5000 ₸" in DM_PRICES
 print()
 
 for c in COMMENTS:
