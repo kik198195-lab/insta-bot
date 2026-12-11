@@ -80,14 +80,15 @@ for m in (DM_GIFT_STEPS, gift_missing(False, False), gift_missing(True, False), 
     assert GIFT_MARK in m and GIFT_LINK not in m and len(with_warning(m)) <= 1000
 
 
-def gift_case(text, follows, mention=False, photo=False, ours=DM_GIFT_STEPS):
+def gift_case(text, follows, mention=False, photo=False, ours=DM_GIFT_STEPS, shot=None, age=1):
     def fake(method, path, params=None, body=None):
         if path == "u":
             return {"is_user_follow_business": follows} if follows is not None else {}
         d = {"story": {"mention": {"id": "s"}}} if mention else {}
-        return dict(d, attachments={"data": [{}]}) if photo else d
+        return dict(d, attachments={"data": [{"image_data": {"url": "x"}}]}) if photo else d
     bot.call = fake
-    c = {"id": "c", "message": text, "from": {"id": "u"}}
+    bot.shot_ok = lambda i, a: shot
+    c = {"id": "c", "created_time": (bot.NOW - bot.timedelta(minutes=age)).strftime("%Y-%m-%dT%H:%M:%S%z"), "message": text, "from": {"id": "u"}}
     o = [{"id": "o", "message": with_warning(ours)}] if ours else []
     return bot.gift_reply([c] + o, o, [c], text, "u")
 
@@ -97,7 +98,10 @@ assert gift_case("", True, mention=True) == DM_GIFT  # сама отметка �
 assert gift_case("Готово", False, True) == gift_missing(False, True)
 assert gift_case("Готово", True) == gift_missing(True, False)
 assert gift_case("Готово", False) == gift_missing(False, False)
-assert gift_case("", True, photo=True) == ""          # скриншот — Ильмире
+assert gift_case("", True, photo=True, shot=True) == DM_GIFT
+assert gift_case("", True, photo=True, shot=False) == gift_missing(True, False)
+assert gift_case("", False, photo=True, shot=True) == gift_missing(False, True)
+assert gift_case("", True, photo=True) == "" and gift_case("", True, photo=True, age=20) == bot.DM_GIFT_WAIT
 assert gift_case("Готово", None, True) == ""          # проверка не сработала — ссылку не даём
 assert gift_case("Сколько стоит умная доска?", True, False) is None
 assert gift_case("Готово", True, True, ours=DM_GIFT) is None

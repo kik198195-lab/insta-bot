@@ -23,7 +23,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (DM_GIFT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK, gift_missing, is_gift_done, is_gift_post, is_gift_request, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
+from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK, gift_missing, is_gift_done, is_gift_post, is_gift_request, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      is_reading, is_reading_post, reading_choice, reading_specific,
@@ -258,6 +258,37 @@ def replied_story(message_id):
     return (s.get("id", ""), s.get("link", "")) if s else None
 
 
+_shots = {}
+
+
+def shot_ok(message_id, attachments):
+    """Скриншот своей сторис с рилсом? True / False, None — проверить не удалось. Смотрим один раз."""
+    if message_id in _shots:
+        return _shots[message_id]
+    ok = False
+    for a in attachments[:2]:
+        url = (a.get("image_data") or {}).get("url")
+        if not url:
+            continue
+        verdict = None
+        if ai.enabled():
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    mime, data = r.headers.get_content_type(), r.read(STORY_MAX + 1)
+                if len(data) <= STORY_MAX and mime in ("image/jpeg", "image/png", "image/webp"):
+                    verdict = ai.is_gift_story(mime, data)
+            except Exception as e:
+                print("   скриншот не скачался:", type(e).__name__)
+        if verdict:
+            ok = True
+            break
+        if verdict is None:
+            ok = None
+    if ok is not None:
+        _shots[message_id] = ok
+    return ok
+
+
 def gift_reply(msgs, mine, fresh, text, sender_id):
     """Подарок: None — переписка не о нём, "" — бот молчит, иначе текст ответа.
     Ссылку даём только тем, кто подписан и отметил нас в сторис."""
@@ -269,7 +300,9 @@ def gift_reply(msgs, mine, fresh, text, sender_id):
         info = {x["id"]: call("GET", x["id"], {"fields": "story,attachments"}) for x in msgs if x not in mine}
         mentions = {i for i, d in info.items() if (d.get("story") or {}).get("mention")}
         new = [x["id"] for x in fresh]
-        photo = any((info[i].get("attachments") or {}).get("data") for i in new if i not in mentions)
+        photos = [i for i, d in info.items() if i not in mentions and not (d.get("story") or {}).get("reply_to")
+                  and any(a.get("image_data") for a in (d.get("attachments") or {}).get("data", []))]
+        photo = any(i in new for i in photos)
         if not (is_gift_done(text) or photo or mentions & set(new)):
             return None  # обычный вопрос — отвечаем как всегда
         follows = call("GET", sender_id, {"fields": "is_user_follow_business"})["is_user_follow_business"]
@@ -279,10 +312,18 @@ def gift_reply(msgs, mine, fresh, text, sender_id):
     print(f"   подарок: подписка — {'да' if follows else 'нет'}, сторис — {'да' if mentions else 'нет'}")
     if follows and mentions:
         return DM_GIFT
-    if photo and not mentions:
-        print("   подарок: прислали скриншот — посмотрит Ильмира")
-        return ""
-    return gift_missing(follows, mentions)
+    story = bool(mentions)
+    for i in photos[:2]:
+        if story:
+            break
+        ok = shot_ok(i, info[i]["attachments"]["data"])
+        print("   подарок: скриншот —", {True: "сторис с рилсом", False: "не подходит", None: "не проверен"}[ok])
+        if ok is None and follows:
+            # нейросеть занята — пробуем ещё 15 минут, потом отвечаем, что скриншот получен
+            fresh_enough = NOW - ts(msgs[0]["created_time"]) < timedelta(minutes=15)
+            return "" if fresh_enough else DM_GIFT_WAIT
+        story = bool(ok)
+    return DM_GIFT if follows and story else gift_missing(follows, story)
 
 
 def handle_dms(me):
