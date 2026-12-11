@@ -169,8 +169,8 @@ def story_topic(mime, data, caption=""):
                + (f"Подпись: «{caption[:500]}»\n" if caption else "")
                + "Ответь ТОЛЬКО точным названием товара из списка. Если это не про товар или не уверена — ответь: НЕТ",
                media=(mime, data))
-    out = _clean(out or "").strip(" «»\"'.")
-    return "" if not out or len(out) > 120 or out.upper().startswith("НЕТ") else out
+    out = _clean(out or "").strip(" \"'.")
+    return "" if not out or len(out) > 120 or out.upper().startswith(("НЕТ", "ПЕРЕДАТЬ", "ПРОПУСТИТЬ")) else out
 
 
 def comment_reply(text):
