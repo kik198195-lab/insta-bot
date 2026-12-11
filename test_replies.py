@@ -52,3 +52,22 @@ from replies import DM_NO_WA
 assert classify_dm('У меня нет ватсапа', False) == DM_NO_WA
 assert classify_dm('Сколько стоит?', True) != DM_NO_WA
 
+# Техника чтения: сайт и файл — разные товары
+from replies import (COMMENT_REPLY_READING, DM_PRICES, DM_READING, DM_READING_FILE, DM_READING_SITE,
+                     READING_MARK, is_reading, reading_choice, with_warning)
+for q in ["Техника чтения", "Сколько стоит техника чтения?", "хочу тренажер скорочтения", "Читай и догоняй", "проверка скорости чтения"]:
+    assert classify_dm(q, True) == DM_READING and classify_dm(q, False) == DM_READING, q
+    assert classify_comment(q) == (COMMENT_REPLY_READING, DM_READING), q
+for q in ["+", "Хочу", "Сколько стоит?"]:
+    assert classify_comment(q, reading=True)[1] == DM_READING, q
+assert classify_comment("Спасибо 😍", reading=True)[1] is None
+assert not is_reading("Техника чтения не открывается") and not is_reading("Я оплатила технику чтения")
+assert reading_choice("1") == reading_choice("Первый") == reading_choice("сайт") == DM_READING_SITE
+assert reading_choice("2") == reading_choice("Второй") == reading_choice("файл") == DM_READING_FILE
+assert reading_choice("1 или 2 лучше?") is None and reading_choice("здравствуйте") is None
+assert READING_MARK in DM_READING and "₸" not in COMMENT_REPLY_READING
+for m in (DM_READING, DM_READING_SITE, DM_READING_FILE):
+    print("длина сообщения:", len(with_warning(m)))
+    assert len(with_warning(m)) <= 1000
+print("длина DM_PRICES:", len(with_warning(DM_PRICES)))
+print("Техника чтения OK")

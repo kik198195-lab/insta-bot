@@ -23,9 +23,10 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, HIDE_MODE, PRIVATE_REPLY_CATALOG,
+from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
-                     mentions_dm, needs_ai, with_warning)
+                     mentions_dm, needs_ai, with_warning,
+                     is_reading, is_reading_post, reading_choice, reading_specific)
 
 API = "https://graph.facebook.com/v23.0"
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
@@ -141,6 +142,7 @@ def handle_comments(me):
                     answered.add((c.get("username") or "").lower())
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
+        reading = is_reading_post(m.get("permalink", ""))
         first = m.get("comments", {})
         comments = first.get("data", [])
         if FULL and first.get("paging", {}).get("next") and (m.get("comments_count") or 0) > len(comments):
@@ -171,7 +173,7 @@ def handle_comments(me):
                 continue
             if age > MAX_AGE or done >= MAX_REPLIES:
                 continue  # остальным ответим при следующей проверке (через минуту)
-            decision = classify_comment(text, doska)
+            decision = classify_comment(text, doska, reading)
             if not decision:
                 continue
             public, private = decision
@@ -182,7 +184,7 @@ def handle_comments(me):
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)
@@ -255,7 +257,13 @@ def handle_dms(me):
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
         reply = classify_dm(text, first_contact=not mine)
-        if ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
+        explained = any(READING_MARK in x.get("message", "") for x in mine)
+        choice = reading_choice(text) if mine and READING_MARK in mine[0].get("message", "") else None
+        if choice:
+            reply = choice  # клиент выбрал: 1 — сайт, 2 — файл
+        elif is_reading(text) and not explained and not reading_specific(text):
+            pass  # первый вопрос про чтение — готовый ответ с разницей двух тренажёров
+        elif ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
             history = "\n".join(
                 ("Я: " if x in mine else "Клиент: ") + x.get("message", "")
                 for x in reversed(msgs[len(client_text):len(client_text) + 8]))
