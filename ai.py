@@ -5,6 +5,7 @@ GEMINI_API_KEY — ключ из aistudio.google.com (секрет GitHub).
 GEMINI_MODEL   — модель (по умолчанию gemini-flash-latest).
 Если ключа нет или Gemini не ответил — бот использует обычные шаблоны.
 """
+import base64
 import json
 import os
 import re
@@ -122,10 +123,12 @@ MODELS = [MODEL] + [m for m in ("gemini-flash-latest", "gemini-3.8-flash", "gemi
                                 "gemini-3.5-flash-lite") if m != MODEL]
 
 
-def _ask(prompt):
+def _ask(prompt, media=None):
+    """media — (тип, байты) картинки или видео, которые нейросеть посмотрит вместе с вопросом."""
     body = json.dumps({
         "systemInstruction": {"parts": [{"text": _system()}]},
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "contents": [{"role": "user", "parts": ([{"inlineData": {"mimeType": media[0], "data": base64.b64encode(media[1]).decode()}}]
+                                                if media else []) + [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2048},
     }).encode()
     for model in list(MODELS):
@@ -134,7 +137,7 @@ def _ask(prompt):
             req = urllib.request.Request(url, data=body, method="POST",
                                          headers={"Content-Type": "application/json", "x-goog-api-key": KEY})
             try:
-                with urllib.request.urlopen(req, timeout=30) as r:
+                with urllib.request.urlopen(req, timeout=90 if media else 30) as r:
                     data = json.loads(r.read().decode())
                 parts = data["candidates"][0]["content"]["parts"]
                 text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
@@ -158,6 +161,16 @@ def _ask(prompt):
 
 def _clean(text):
     return re.sub(r"\*\*|__|^#+\s*", "", text, flags=re.M).strip()
+
+
+def story_topic(mime, data, caption=""):
+    """Про какой товар эта сторис: название из каталога, «техника чтения» или ''."""
+    out = _ask("Это твоя СТОРИС в Instagram. Про какой товар из списка «Игры в каталоге» (или курс, канал) она?\n"
+               + (f"Подпись: «{caption[:500]}»\n" if caption else "")
+               + "Ответь ТОЛЬКО точным названием товара из списка. Если это не про товар или не уверена — ответь: НЕТ",
+               media=(mime, data))
+    out = _clean(out or "").strip(" «»\"'.")
+    return "" if not out or len(out) > 120 or out.upper().startswith("НЕТ") else out
 
 
 def comment_reply(text):

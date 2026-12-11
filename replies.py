@@ -190,6 +190,11 @@ def is_reading_post(permalink=""):
     return any(code in (permalink or "") for code in READING_POSTS)
 
 
+def wants(text):
+    """Человек чего-то хочет: цена, «+», «хочу», вопрос (а не просто «спасибо» или смайлик)."""
+    return _has(_INTEREST, text or "")
+
+
 def reading_specific(text):
     return _has(_SPECIFIC, text or "")
 

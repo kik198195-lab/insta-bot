@@ -18,8 +18,14 @@ def main():
         print("Разрешения: не удалось прочитать —", e)
 
     convs = bot.call("GET", f"{page['id']}/conversations", {
-        "platform": "instagram", "fields": "id,updated_time,messages.limit(4){from,created_time,message}",
+        "platform": "instagram", "fields": "id,updated_time,messages.limit(4){id,from,created_time,message}",
         "limit": 20}).get("data", [])
+    print("\nАктивные сторис:")
+    try:
+        for s in bot.call("GET", f"{ig['id']}/stories", {"fields": "id,timestamp,media_type"}).get("data", []):
+            print(" ", s["timestamp"][:16], s.get("media_type"), "→", bot.story_topic(s["id"]) or "не поняла")
+    except RuntimeError as e:
+        print("  ошибка:", str(e)[:200])
     print(f"\nДирект: {len(convs)} переписок (самые свежие сверху)")
     for cv in convs[:12]:
         msgs = cv.get("messages", {}).get("data", [])
@@ -31,6 +37,14 @@ def main():
             w = "МЫ    " if x.get("from", {}).get("id") == ig["id"] else "клиент"
             t = (x.get("message") or "[вложение]").replace("\n", " ")
             print(f"      {x['created_time'][5:16]} {w}: {t[:70]}")
+
+    print("\nОтветы на сторис:")
+    for cv in convs:
+        for x in cv.get("messages", {}).get("data", []):
+            if x.get("from", {}).get("id") != ig["id"] and bot.NOW - bot.ts(x["created_time"]) < bot.timedelta(hours=48):
+                st = bot.replied_story(x["id"])
+                t = (x.get("message") or "")[:40]
+                print(f"  «{t}» —", "ответ на сторис: " + (bot.story_topic(*st) or "не поняла") if st else "не сторис")
 
     media = bot.call("GET", f"{ig['id']}/media", {"fields": "id,timestamp,comments_count", "limit": 5})["data"]
     print("\nПоследние публикации:")

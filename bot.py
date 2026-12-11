@@ -26,7 +26,8 @@ import ai
 from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
-                     is_reading, is_reading_post, reading_choice, reading_specific)
+                     is_reading, is_reading_post, reading_choice, reading_specific,
+                     wants)
 
 API = "https://graph.facebook.com/v23.0"
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
@@ -217,6 +218,46 @@ def handle_comments(me):
     return done
 
 
+STORY_MAX = 12 * 1024 * 1024
+_stories = {}
+
+
+def story_topic(story_id, link=""):
+    """Про какой товар сторис, на которую ответил клиент ('' — не поняли). Смотрим каждую один раз."""
+    if story_id in _stories:
+        return _stories[story_id]
+    info, topic = {}, ""
+    if story_id:
+        try:
+            info = call("GET", story_id, {"fields": "caption,media_type,media_url,thumbnail_url"})
+        except RuntimeError as e:
+            print("   сторис не открылась:", str(e)[:120])
+    for url in (info.get("media_url"), info.get("thumbnail_url"), link):
+        if not url or topic:
+            continue
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                mime, data = r.headers.get_content_type(), r.read(STORY_MAX + 1)
+        except Exception as e:
+            print("   сторис не скачалась:", type(e).__name__)
+            continue
+        if len(data) <= STORY_MAX and mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"):
+            topic = ai.story_topic(mime, data, info.get("caption", ""))
+    print(f"   сторис про: {topic or 'не поняла'}")
+    _stories[story_id] = topic
+    return topic
+
+
+def replied_story(message_id):
+    """Если сообщение — ответ на сторис: (id, ссылка), иначе None."""
+    try:
+        s = (call("GET", message_id, {"fields": "story"}).get("story") or {}).get("reply_to")
+    except RuntimeError as e:
+        print("   не проверила, ответ ли на сторис:", str(e)[:120])
+        return None
+    return (s.get("id", ""), s.get("link", "")) if s else None
+
+
 def handle_dms(me):
     convs = call("GET", f"{me['page']}/conversations", {
         "platform": "instagram",
@@ -257,17 +298,25 @@ def handle_dms(me):
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
         reply = classify_dm(text, first_contact=not mine)
+        topic = ""
+        if ai.enabled():
+            for x in msgs[:len(client_text)]:
+                st = replied_story(x["id"])
+                if st:
+                    topic = story_topic(*st)
+                    break
+        about = f"[клиент ответил на твою сторис про «{topic}»] {text}" if topic else text
         explained = any(READING_MARK in x.get("message", "") for x in mine)
         choice = reading_choice(text) if mine and READING_MARK in mine[0].get("message", "") else None
         if choice:
             reply = choice  # клиент выбрал: 1 — сайт, 2 — файл
-        elif is_reading(text) and not explained and not reading_specific(text):
-            pass  # первый вопрос про чтение — готовый ответ с разницей двух тренажёров
-        elif ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
+        elif is_reading(about if wants(text) else text) and not explained and not reading_specific(text):
+            reply = DM_READING  # первый вопрос про чтение — готовый ответ с разницей двух тренажёров
+        elif ai.enabled() and (needs_ai(text) or topic and wants(text)) and not is_no_whatsapp(text):
             history = "\n".join(
                 ("Я: " if x in mine else "Клиент: ") + x.get("message", "")
                 for x in reversed(msgs[len(client_text):len(client_text) + 8]))
-            r = ai.dm_reply(text, history)
+            r = ai.dm_reply(about, history)
             if r is None:
                 print(f"   пропуск (нейросеть: спам): {text[:60]}")
                 continue
