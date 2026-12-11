@@ -107,6 +107,23 @@ DM_INDEP = (
 )
 COMMENT_REPLY_INDEP = "Отправила информацию об игре к 16 декабря вам в директ 📩"
 
+# Подарок к 16 декабря (рилс «Напишите «ПОДАРОК»»): бесплатное оформление доски, закрытый Telegram-канал
+_GIFT = r"подар[оа]?к|подарочек"
+GIFT_LINK = "https://t.me/+_03FUIKQv-oxNTIy"
+DM_GIFT = (
+    "Здравствуйте! 🎁 Ваш подарок — оформление доски к 16 декабря (PDF, печать на А4).\n\n"
+    f"Файл в Telegram-канале: {GIFT_LINK}\n\n"
+    "Не забудьте подписаться на @dlya.urokov23 и сделать репост рилса ❤️"
+)
+COMMENT_REPLY_GIFT = "Отправила подарок вам в директ 🎁"
+
+
+def is_gift_post(caption=""):
+    """Рилс с подарком узнаём по подписи: в ней есть и «подарок», и «16 декабря»."""
+    t = (caption or "").lower()
+    return "подар" in t and re.search(r"16\s*декабр", t) is not None
+
+
 # Праздник «Прощай, Букварь!» (рилс «Напишите «БУКВАРЬ»»)
 _BUKVAR = r"букв[аa]р"
 DM_BUKVAR = (
@@ -350,7 +367,7 @@ def needs_ai(text):
     return len(_words(t)) >= 3 or ("?" in t and len(_words(t)) >= 2)
 
 
-def classify_comment(text, doska=False, reading=False):
+def classify_comment(text, doska=False, reading=False, gift=False):
     """Возвращает (ответ_в_комментарии, личное_сообщение) или None, если не отвечаем.
     doska=True — комментарий под постом про «Умную доску»."""
     t = (text or "").strip()
@@ -358,6 +375,8 @@ def classify_comment(text, doska=False, reading=False):
         return None
     if is_no_whatsapp(t):
         return COMMENT_REPLY_NO_WA, DM_NO_WA
+    if gift and _has(_GIFT, t):
+        return COMMENT_REPLY_GIFT, DM_GIFT
     if _has(_COURSE, t):
         return COMMENT_REPLY_COURSE, DM_COURSE
     if doska or _has(_DOSKA, t):

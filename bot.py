@@ -23,7 +23,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
+from replies import (DM_GIFT, is_gift_post, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      is_reading, is_reading_post, reading_choice, reading_specific,
@@ -174,18 +174,18 @@ def handle_comments(me):
                 continue
             if age > MAX_AGE or done >= MAX_REPLIES:
                 continue  # остальным ответим при следующей проверке (через минуту)
-            decision = classify_comment(text, doska, reading)
+            decision = classify_comment(text, doska, reading, is_gift_post(m.get("caption", "")))
             if not decision:
                 continue
             public, private = decision
-            if ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
+            if private is not DM_GIFT and ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
                 r = ai.comment_reply(text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_GIFT):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)
