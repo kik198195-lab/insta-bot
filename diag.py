@@ -92,7 +92,7 @@ def reading_posts(ig):
         cap = m.get("caption") or ""
         if "чтени" not in cap.lower():
             continue
-        print("\nРИЛС", m["permalink"], m["timestamp"][:16], "узнан:", is_reading_post(m["permalink"]))
+        print("\nРИЛС", m["permalink"], m["timestamp"][:16], "узнан:", is_reading_post(m["permalink"], cap))
         print(cap)
         for c in m.get("comments", {}).get("data", []):
             ans = [r.get("text", "")[:70] for r in c.get("replies", {}).get("data", []) if r.get("username") == ig["username"]]
@@ -101,5 +101,6 @@ def reading_posts(ig):
 
 if __name__ == "__main__":
     reading_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
+    raise SystemExit
     main()
     scan_old_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])

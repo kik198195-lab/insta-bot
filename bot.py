@@ -26,6 +26,7 @@ import ai
 from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK, gift_missing, is_gift_done, is_gift_post, is_gift_request, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
+                     DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
                      is_reading, is_reading_post, reading_choice, reading_specific,
                      wants)
 
@@ -143,7 +144,9 @@ def handle_comments(me):
                     answered.add((c.get("username") or "").lower())
     for m in media:
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
-        reading = is_reading_post(m.get("permalink", ""))
+        reading = is_reading_post(m.get("permalink", ""), m.get("caption", ""))
+        if reading and not is_file_post(m.get("permalink", ""), m.get("caption", "")):
+            reading = "site"
         first = m.get("comments", {})
         comments = first.get("data", [])
         if FULL and first.get("paging", {}).get("next") and (m.get("comments_count") or 0) > len(comments):
@@ -179,13 +182,13 @@ def handle_comments(me):
                 continue
             public, private = decision
             if private is not DM_GIFT_STEPS and ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
-                r = ai.comment_reply(text)
+                r = ai.comment_reply(f"[под рилсом про сайт «Техника чтения»] {text}" if private is DM_TCH else text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_GIFT_STEPS):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_GIFT_STEPS):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)
@@ -382,9 +385,11 @@ def handle_dms(me):
                     topic = story_topic(*st)
                     break
         about = f"[клиент ответил на твою сторис про «{topic}»] {text}" if topic else text
-        explained = any(READING_MARK in x.get("message", "") for x in mine)
+        explained = any(READING_MARK in x.get("message", "") or TCH_MARK in x.get("message", "") for x in mine)
         choice = reading_choice(text) if mine and READING_MARK in mine[0].get("message", "") else None
-        if choice:
+        if mine and TCH_MARK in mine[0].get("message", "") and tch_term(text):
+            reply = DM_TCH_EMAIL  # выбрал срок подписки — просим почту
+        elif choice:
             reply = choice  # клиент выбрал: 1 — сайт, 2 — файл
         elif is_reading(about if wants(text) else text) and not explained and not reading_specific(text):
             reply = DM_READING  # первый вопрос про чтение — готовый ответ с разницей двух тренажёров

@@ -70,6 +70,18 @@ for m in (DM_READING, DM_READING_SITE, DM_READING_FILE):
     print("длина сообщения:", len(with_warning(m)))
     assert len(with_warning(m)) <= 1000
 print("длина DM_PRICES:", len(with_warning(DM_PRICES)))
+from replies import DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, is_reading_post, tch_term
+for q in ["+", "Хочу", "Сколько стоит?", "ЧТЕНИЕ", "Чтение", "техника", "Можно подробнее", "Цена", "Нужен"]:
+    assert classify_comment(q, reading="site")[1] == DM_TCH, q
+assert classify_comment("Спасибо 😍", reading="site")[1] is None and classify_comment("🔥🔥", reading="site")[1] is None
+assert classify_comment("не открывается сайт", reading="site")[1] != DM_TCH
+assert classify_dm("Чтение", True) == DM_READING
+assert is_reading_post("x", "Сайт для отработки и проверки техники чтения 🤩") and not is_file_post("x", "Сайт для техники чтения")
+assert not is_reading_post("x", "Классный час ко Дню Независимости") and not is_reading_post("x", "🎁 подарок к 16 декабря, техника чтения")
+assert tch_term("3 месяца") and tch_term("На год") and tch_term("1") and not tch_term("а на год сколько?") and not tch_term("здравствуйте")
+assert TCH_MARK in DM_TCH and "₸" not in COMMENT_REPLY_READING
+print("длина DM_TCH:", len(with_warning(DM_TCH)))
+assert len(with_warning(DM_TCH)) <= 1000 and len(with_warning(DM_TCH_EMAIL)) <= 1000
 print("Техника чтения OK")
 
 # Подарок: ссылка только после подписки и отметки в сторис

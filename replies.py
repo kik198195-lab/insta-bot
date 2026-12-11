@@ -62,6 +62,12 @@ VARIANTS = {
         "Отправила в директ, посмотрите 📩❤️",
         "Ответила в директ 🙌 Каталог также в шапке профиля",
     ],
+    "Отправила всё про «Технику чтения» вам в директ 📩": [
+        "Отправила всё про «Технику чтения» вам в директ 📩",
+        "Написала вам в директ про «Технику чтения» 📖",
+        "Подробности про «Технику чтения» уже у вас в директе 😊",
+        "Рассказала про сайт «Техника чтения» в директ, посмотрите 📩❤️",
+    ],
     COMMENT_REPLY_NO_DM: [
         "Каталог игр — в шапке профиля 👆 Выберите игры, и заявка придёт мне в WhatsApp ❤️",
         "Все игры — по ссылке в шапке профиля 👆",
@@ -228,7 +234,30 @@ DM_READING_FILE = (
     f"Быстрее всего — в WhatsApp: {WHATSAPP} 💛"
 )
 
-_READING = (r"техник\w*\s+чтени|скорочт|(скорост|проверк)\w*\s+чтени|чита[йи]\w*\s+и\s+догон|"
+# Рилсы про сайт «Техника чтения»: сразу про него — что умеет, сроки и цены
+TCH_MARK = "сайт «Техника чтения»"
+COMMENT_REPLY_TCH = "Отправила всё про «Технику чтения» вам в директ 📩"
+DM_TCH = (
+    "Здравствуйте! 😊 Рассказываю про сайт «Техника чтения» 📖\n\n"
+    "• Ребёнок читает — скорость считается сама\n"
+    "• Свои классы, ведомость по четвертям (Word, Excel)\n"
+    "• Рост каждого ученика виден весь год\n"
+    "• Дети тренируются и дома по своей ссылке\n"
+    "• 8 разминок, 4 языка; доска, компьютер, телефон\n\n"
+    "💰 Подписка на выбор:\n"
+    "1 месяц — 1000 ₸ / 220 ₽ / 29 000 сум / 220 сом\n"
+    "3 месяца — 2500 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
+    "1 год — 5000 ₸ / 1100 ₽ / 148 000 сум / 1100 сом\n\n"
+    "Какой срок вам подходит? Напишите его и вашу почту — на неё открою доступ после оплаты. "
+    f"Можно и в WhatsApp: {WHATSAPP} 💛\n\n"
+    "Нужен файл без подписки? Есть другой тренажёр — «Читай и догоняй!», 2490 ₸ / 550 ₽ один раз."
+)
+DM_TCH_EMAIL = (
+    "Отлично! 😊 Напишите, пожалуйста, вашу электронную почту — на неё я открою доступ к «Технике чтения».\n\n"
+    f"Реквизиты пришлю лично. Быстрее всего — в WhatsApp: {WHATSAPP} 💛"
+)
+
+_READING = (r"^\W*чтени[ея]\W*$|техник\w*\s+чтени|скорочт|(скорост|проверк)\w*\s+чтени|чита[йи]\w*\s+и\s+догон|"
             r"оқу\s+(техника|жылдамды)|o[‘'`ʻ]?qish\s+(texnika|tezli)")
 # жалобы и разговоры после покупки — рекламу не шлём
 _TROUBLE = (r"не\s*(работа|открыва|заход|захож|могу\s*(войти|зайти)|приш|вид)|ошибк|оплатил|перевел|перевёл|"
@@ -243,8 +272,23 @@ def is_reading(text):
     return _has(_READING, text or "") and not _has(_TROUBLE, text or "")
 
 
-def is_reading_post(permalink=""):
-    return any(code in (permalink or "") for code in READING_POSTS)
+def is_reading_post(permalink="", caption=""):
+    """Рилс про чтение узнаём по коду или по началу подписи — новые рилсы подхватываются сами."""
+    if is_gift_post(caption):
+        return False
+    return any(code in (permalink or "") for code in READING_POSTS) or _has(_READING, (caption or "")[:300])
+
+
+def is_file_post(permalink="", caption=""):
+    """Рилс про старый тренажёр-файл «Читай и догоняй!» (там рассказываем про оба)."""
+    return "DfqjSbpIL-U" in (permalink or "") or _has(r"чита[йи]\w*\s+и\s+догон", (caption or "")[:300])
+
+
+def tch_term(text):
+    """Клиент назвал срок подписки: «3 месяца», «на год», «1». Почту в сообщении просить уже не надо."""
+    t = (text or "").strip().lower()
+    return len(t) <= 40 and "?" not in t and "@" not in t and not _has(_TROUBLE, t) and (
+        re.search(r"^\W*[13]\W*$|\b(1|3|один|одна|три)\s*(мес|год|ай\b)|\bгод\b|\bмесяц\b", t) is not None)
 
 
 def wants(text):
@@ -427,7 +471,12 @@ def classify_comment(text, doska=False, reading=False, gift=False):
         if _has(_THANKS, t) or not re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]", t):
             return COMMENT_REPLY_THANKS, None
         return COMMENT_REPLY_DOSKA, DM_DOSKA
-    if is_reading(t) or (reading and not _has(_TROUBLE, t) and not _has(_PROGRAM, t) and _has(_INTEREST, t)):
+    if reading and not _has(_TROUBLE, t):
+        # под рилсом про чтение всем, кроме «спасибо» и смайликов, — про чтение
+        letters = re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі+?\d]", t)
+        if _has(_INTEREST, t) or _has(r"чтени|техник", t) or (letters and not _has(_THANKS, t)):
+            return (COMMENT_REPLY_TCH, DM_TCH) if reading == "site" else (COMMENT_REPLY_READING, DM_READING)
+    if is_reading(t):
         return COMMENT_REPLY_READING, DM_READING
     if _has(_BUKVAR, t):
         return COMMENT_REPLY_BUKVAR, DM_BUKVAR
