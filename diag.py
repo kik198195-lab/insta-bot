@@ -101,6 +101,6 @@ def reading_posts(ig):
 
 if __name__ == "__main__":
     reading_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
-    raise SystemExit
+
     main()
     scan_old_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
