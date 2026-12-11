@@ -85,6 +85,21 @@ def scan_old_posts(ig):
               f"{c.get('text','')[:40]!r} {'— ОТВЕЧЕН' if ans else '— БЕЗ ОТВЕТА'}")
 
 
+def reading_posts(ig):
+    """Публикации про технику чтения: ссылка, подпись, комментарии и ответы."""
+    from replies import is_reading_post
+    for m in bot.call("GET", f"{ig['id']}/media", {"fields": "id,timestamp,permalink,caption,comments.limit(50){timestamp,username,text,replies{username,text}}", "limit": 15})["data"]:
+        cap = m.get("caption") or ""
+        if "чтени" not in cap.lower():
+            continue
+        print("\nРИЛС", m["permalink"], m["timestamp"][:16], "узнан:", is_reading_post(m["permalink"]))
+        print(cap)
+        for c in m.get("comments", {}).get("data", []):
+            ans = [r.get("text", "")[:70] for r in c.get("replies", {}).get("data", []) if r.get("username") == ig["username"]]
+            print(f"   {c['timestamp'][5:16]} @{c.get('username')}: {c.get('text', '')[:50]!r} → {ans}")
+
+
 if __name__ == "__main__":
+    reading_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
     main()
     scan_old_posts(bot.call("GET", "me", {"fields": "instagram_business_account{id,username}"})["instagram_business_account"])
