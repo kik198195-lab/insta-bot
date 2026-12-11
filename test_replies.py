@@ -71,3 +71,36 @@ for m in (DM_READING, DM_READING_SITE, DM_READING_FILE):
     assert len(with_warning(m)) <= 1000
 print("длина DM_PRICES:", len(with_warning(DM_PRICES)))
 print("Техника чтения OK")
+
+# Подарок: ссылка только после подписки и отметки в сторис
+import bot
+from replies import DM_GIFT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK, gift_missing
+assert classify_comment("Подарок", gift=True)[1] == DM_GIFT_STEPS and GIFT_LINK not in DM_GIFT_STEPS
+for m in (DM_GIFT_STEPS, gift_missing(False, False), gift_missing(True, False), gift_missing(False, True)):
+    assert GIFT_MARK in m and GIFT_LINK not in m and len(with_warning(m)) <= 1000
+
+
+def gift_case(text, follows, mention=False, photo=False, ours=DM_GIFT_STEPS):
+    def fake(method, path, params=None, body=None):
+        if path == "u":
+            return {"is_user_follow_business": follows} if follows is not None else {}
+        d = {"story": {"mention": {"id": "s"}}} if mention else {}
+        return dict(d, attachments={"data": [{}]}) if photo else d
+    bot.call = fake
+    c = {"id": "c", "message": text, "from": {"id": "u"}}
+    o = [{"id": "o", "message": with_warning(ours)}] if ours else []
+    return bot.gift_reply([c] + o, o, [c], text, "u")
+
+
+assert gift_case("Готово", True, True) == DM_GIFT
+assert gift_case("", True, mention=True) == DM_GIFT  # сама отметка в сторис, без слова «готово»
+assert gift_case("Готово", False, True) == gift_missing(False, True)
+assert gift_case("Готово", True) == gift_missing(True, False)
+assert gift_case("Готово", False) == gift_missing(False, False)
+assert gift_case("", True, photo=True) == ""          # скриншот — Ильмире
+assert gift_case("Готово", None, True) == ""          # проверка не сработала — ссылку не даём
+assert gift_case("Сколько стоит умная доска?", True, False) is None
+assert gift_case("Готово", True, True, ours=DM_GIFT) is None
+assert gift_case("Подарок", True, ours="") == DM_GIFT_STEPS
+assert gift_case("Готово", True, True, ours="") is None
+print("Подарок OK")

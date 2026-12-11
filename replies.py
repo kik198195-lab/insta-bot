@@ -113,9 +113,44 @@ GIFT_LINK = "https://t.me/+_03FUIKQv-oxNTIy"
 DM_GIFT = (
     "Здравствуйте! 🎁 Ваш подарок — оформление доски к 16 декабря (PDF, печать на А4).\n\n"
     f"Файл в Telegram-канале: {GIFT_LINK}\n\n"
-    "Не забудьте подписаться на @dlya.urokov23 и сделать репост рилса ❤️"
+    "Спасибо, что подписались и поделились ❤️"
 )
-COMMENT_REPLY_GIFT = "Отправила подарок вам в директ 🎁"
+# Ссылка уходит только после проверки: подписка + отметка @dlya.urokov23 в сторис.
+# GIFT_MARK есть во всех сообщениях до выдачи — по нему бот узнаёт переписку о подарке
+GIFT_MARK = "подарок к 16 декабря"
+DM_GIFT_STEPS = (
+    f"Здравствуйте! 🎁 Как получить {GIFT_MARK}:\n\n"
+    "1️⃣ Подпишитесь на @dlya.urokov23\n"
+    "2️⃣ Поделитесь рилсом в своей сторис и отметьте в ней @dlya.urokov23 (стикер «Упоминание»)\n"
+    "3️⃣ Напишите сюда «Готово»\n\n"
+    "Проверю и сразу пришлю ссылку на файл ❤️"
+)
+COMMENT_REPLY_GIFT = "Написала вам в директ, как получить подарок 🎁"
+
+
+def gift_missing(follows, story):
+    """Что ещё не выполнено для подарка."""
+    steps = []
+    if not follows:
+        steps.append("• подписки на @dlya.urokov23")
+    if not story:
+        steps.append("• сторис с отметкой @dlya.urokov23: поделитесь рилсом в сторис, добавьте стикер «Упоминание». "
+                     "Если аккаунт закрытый, пришлите скриншот сторис, я посмотрю сама")
+    return (f"Почти готово! 🎁 Чтобы отправить {GIFT_MARK}, пока не вижу:\n\n" + "\n".join(steps)
+            + "\n\nКогда сделаете, напишите «Готово» ещё раз ❤️")
+
+
+def is_gift_request(text):
+    """Короткое «подарок» в директе — без комментария под рилсом."""
+    t = (text or "").strip()
+    return len(t) <= 30 and _has(_GIFT, t) and not _has(_PRICE, t)
+
+
+def is_gift_done(text):
+    """Клиент пишет, что условия выполнил (или снова просит подарок)."""
+    t = (text or "").strip()
+    return len(t) <= 80 and not _has(_PRICE, t) and (
+        t == "+" or _has(r"готов|сделал|подпис|выложил|отмети|поделил|сторис|стори|репост|дайын|жасад", t) or _has(_GIFT, t))
 
 
 def is_gift_post(caption=""):
@@ -376,7 +411,7 @@ def classify_comment(text, doska=False, reading=False, gift=False):
     if is_no_whatsapp(t):
         return COMMENT_REPLY_NO_WA, DM_NO_WA
     if gift and _has(_GIFT, t):
-        return COMMENT_REPLY_GIFT, DM_GIFT
+        return COMMENT_REPLY_GIFT, DM_GIFT_STEPS
     if _has(_COURSE, t):
         return COMMENT_REPLY_COURSE, DM_COURSE
     if doska or _has(_DOSKA, t):

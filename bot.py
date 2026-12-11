@@ -23,7 +23,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (DM_GIFT, is_gift_post, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
+from replies import (DM_GIFT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK, gift_missing, is_gift_done, is_gift_post, is_gift_request, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      is_reading, is_reading_post, reading_choice, reading_specific,
@@ -178,14 +178,14 @@ def handle_comments(me):
             if not decision:
                 continue
             public, private = decision
-            if private is not DM_GIFT and ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
+            if private is not DM_GIFT_STEPS and ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
                 r = ai.comment_reply(text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_GIFT):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_GIFT_STEPS):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)
@@ -258,6 +258,33 @@ def replied_story(message_id):
     return (s.get("id", ""), s.get("link", "")) if s else None
 
 
+def gift_reply(msgs, mine, fresh, text, sender_id):
+    """Подарок: None — переписка не о нём, "" — бот молчит, иначе текст ответа.
+    Ссылку даём только тем, кто подписан и отметил нас в сторис."""
+    if any(GIFT_LINK in x.get("message", "") for x in mine):
+        return None  # уже получили
+    if not any(GIFT_MARK in x.get("message", "") for x in mine):
+        return DM_GIFT_STEPS if is_gift_request(text) else None
+    try:
+        info = {x["id"]: call("GET", x["id"], {"fields": "story,attachments"}) for x in msgs if x not in mine}
+        mentions = {i for i, d in info.items() if (d.get("story") or {}).get("mention")}
+        new = [x["id"] for x in fresh]
+        photo = any((info[i].get("attachments") or {}).get("data") for i in new if i not in mentions)
+        if not (is_gift_done(text) or photo or mentions & set(new)):
+            return None  # обычный вопрос — отвечаем как всегда
+        follows = call("GET", sender_id, {"fields": "is_user_follow_business"})["is_user_follow_business"]
+    except (RuntimeError, KeyError) as e:
+        print("   подарок: проверка не удалась, повторим:", str(e)[:150])
+        return ""
+    print(f"   подарок: подписка — {'да' if follows else 'нет'}, сторис — {'да' if mentions else 'нет'}")
+    if follows and mentions:
+        return DM_GIFT
+    if photo and not mentions:
+        print("   подарок: прислали скриншот — посмотрит Ильмира")
+        return ""
+    return gift_missing(follows, mentions)
+
+
 def handle_dms(me):
     convs = call("GET", f"{me['page']}/conversations", {
         "platform": "instagram",
@@ -286,7 +313,7 @@ def handle_dms(me):
             # Сегодня уже общались. Если последней писала Ильмира сама (без строки-предупреждения
             # бота) — не вмешиваемся. Если писал бот — отвечаем на уточняющий вопрос клиента,
             # но не больше 3 ответов бота за сутки, чтобы не зациклиться.
-            if WARNING_MARK not in mine[0].get("message", "") or len(recent_mine) >= 3:
+            if WARNING_MARK not in mine[0].get("message", "") or len(recent_mine) >= (8 if any(GIFT_MARK in x.get("message", "") for x in mine) else 3):
                 print(f"   ждёт ответа Ильмиры: @{sender.get('username', sender.get('id'))}: "
                       f"{last.get('message', '')[:60]}")
                 continue
@@ -297,6 +324,14 @@ def handle_dms(me):
                 break
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
+        gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender["id"])
+        if gift is not None:
+            if gift:
+                send(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
+                     "POST", f"{me['page']}/messages",
+                     body={"recipient": {"id": sender["id"]}, "message": {"text": with_warning(gift)}})
+                done += 1
+            continue
         reply = classify_dm(text, first_contact=not mine)
         topic = ""
         if ai.enabled():
