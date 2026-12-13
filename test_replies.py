@@ -128,5 +128,5 @@ assert classify_comment("+", site="yolka")[1] is DM_YOLKA
 assert classify_comment("Сколько стоит ёлка пожеланий?")[1] is DM_YOLKA
 assert classify_dm("видеоприглашение", True) is DM_INVITE
 assert site_post("https://www.instagram.com/reel/Dg5fOx0tYTJ/") == "invite"
-assert "1 500 ₸" in DM_INVITE and "1 500 ₸" in DM_YOLKA
+assert "2 500 ₸" in DM_INVITE and "1 500 ₸" in DM_YOLKA
 print("сайты по подписке: ok")
