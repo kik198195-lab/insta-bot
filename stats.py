@@ -6,7 +6,7 @@ from collections import Counter
 
 import bot
 
-NOINS = []
+NOINS = [1]
 SKIP_REPLIES = True
 METRICS = "views,reach,saved,shares,total_interactions,ig_reels_avg_watch_time"
 
@@ -27,7 +27,7 @@ def main():
     print("Сейчас (UTC):", bot.NOW.strftime("%Y-%m-%d %H:%M"))
 
     media = bot.get_all(f"{ig['id']}/media", {
-        "fields": "id,timestamp,media_type,media_product_type,like_count,comments_count,caption,is_shared_to_feed",
+        "fields": "id,permalink,timestamp,media_type,media_product_type,like_count,comments_count,caption,is_shared_to_feed",
         "limit": 50}, limit_pages=4)[:200]
 
     print("\nДата        тип    просм  охват  лайк комм сохр репост  ср.просм(с)  подпись")
@@ -44,7 +44,7 @@ def main():
         tags = cap.count("#")
         print(f"{m['timestamp'][:10]}  {kind[:6]:6} {s.get('views', '-'):>6} {s.get('reach', '-'):>6} "
               f"{m.get('like_count', '-'):>4} {m.get('comments_count', '-'):>4} {s.get('saved', '-'):>4} "
-              f"{s.get('shares', '-'):>6}  {avg:>10}   [{len(cap)} симв, #{tags}] {cap[:50]}")
+              f"{s.get('shares', '-'):>6}  {avg:>10}   [{len(cap)} симв, #{tags}] {cap[:50]}  {(m.get('permalink') or '').rstrip('/').split('/')[-1]}")
 
     # Сколько ответов бот/аккаунт писал под комментариями по дням
     per_day, same = Counter(), Counter()
