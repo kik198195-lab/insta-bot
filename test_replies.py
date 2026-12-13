@@ -33,7 +33,7 @@ assert classify_dm("Работает на интерактивной доске?
 assert classify_comment("Доска для склонения есть?")[1] != DM_DOSKA
 assert "2700" in DM_DOSKA and "umnaya-doska" not in DM_DOSKA
 from replies import DM_PRICES
-assert "не входят тренажёры «Читай и догоняй!» и «Техника чтения»" in DM_PRICES
+assert "не входят тренажёры «Читай и догоняй!», «Техника чтения» и сайты по подписке" in DM_PRICES
 assert "1 год — 5000 ₸" in DM_PRICES
 print()
 
@@ -120,3 +120,13 @@ assert gift_case("Готово", True, True, ours=DM_GIFT) is None
 assert gift_case("Подарок", True, ours="") == DM_GIFT_STEPS
 assert gift_case("Готово", True, True, ours="") is None
 print("Подарок OK")
+
+# сайты по подписке
+from replies import DM_INVITE, DM_YOLKA, site_post
+assert classify_comment("Хочу", site="invite")[1] is DM_INVITE
+assert classify_comment("+", site="yolka")[1] is DM_YOLKA
+assert classify_comment("Сколько стоит ёлка пожеланий?")[1] is DM_YOLKA
+assert classify_dm("видеоприглашение", True) is DM_INVITE
+assert site_post("https://www.instagram.com/reel/Dg5fOx0tYTJ/") == "invite"
+assert "1 500 ₸" in DM_INVITE and "1 500 ₸" in DM_YOLKA
+print("сайты по подписке: ok")

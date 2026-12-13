@@ -107,7 +107,12 @@ def _prices(html):
         names = set(quoted[qi:qi + n]); qi += n
         for lst in re.findall(r"(\w+)\.includes\(g\.name\)", cond):
             names |= set(lists[lst])
-        rules.append((names, consts[const.strip()]))
+        key = const.strip()
+        tar = re.match(r"(\w+)_TARIFFS\[", key)  # подписка с выбором срока → цена за 1 месяц
+        if tar:
+            key = tar.group(1) + "_P1"
+        if key in consts:
+            rules.append((names, consts[key]))
     default = consts[default.strip()]
     return lambda name: _money(next((p for names, p in rules if name in names), default))
 

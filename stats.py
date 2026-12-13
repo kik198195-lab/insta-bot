@@ -6,7 +6,7 @@ from collections import Counter
 
 import bot
 
-NOINS = [1]
+NOINS = []
 SKIP_REPLIES = True
 METRICS = "views,reach,saved,shares,total_interactions,ig_reels_avg_watch_time"
 
