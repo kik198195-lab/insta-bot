@@ -143,3 +143,24 @@ assert classify_dm("КВИЗ", True) is DM_QUIZ
 assert classify_dm("Новогодний квиз хочу", False) is DM_QUIZ
 assert "2 700 ₸" in DM_QUIZ and not is_quiz_post("", "Умная доска")
 print("квиз: ok")
+
+# Instagram не принимает личное сообщение длиннее 1000 символов
+import replies
+for name in dir(replies):
+    v = getattr(replies, name)
+    if name.startswith(("DM_", "PRIVATE_")) and isinstance(v, str) and v:
+        for single in (True, False):
+            parts = bot.dm_parts(with_warning(v), single)
+            assert all(bot._n(p) <= bot.MAX_DM for p in parts), name
+            assert bot.WARNING_MARK in parts[-1], name
+            assert not single or len(parts) == 1, name
+q = bot.dm_parts(with_warning(DM_QUIZ), single=True)[0]
+assert replies.CATALOG in q and replies.WHATSAPP in q  # квиз не обрезается, укорачивается только предупреждение
+long = "\n\n".join(f"Абзац {i}: " + "слово " * 60 for i in range(12))
+parts = bot.dm_parts(with_warning(long))
+assert len(parts) > 1 and all(bot._n(p) <= bot.MAX_DM for p in parts) and bot.WARNING_MARK in parts[-1]
+assert "".join(parts).count("Абзац") == 12  # в обычном директе ничего не теряется
+one = bot.dm_parts(with_warning(long), single=True)
+assert len(one) == 1 and bot._n(one[0]) <= bot.MAX_DM and bot.WARNING_MARK in one[0]
+assert bot.dm_parts(with_warning("Коротко")) == [with_warning("Коротко")]
+print("длина личных сообщений: ok")

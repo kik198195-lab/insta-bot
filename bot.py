@@ -113,6 +113,76 @@ def send(desc, method, path, params=None, body=None):
         return False
 
 
+MAX_DM = 1000  # Instagram не принимает личное сообщение длиннее 1000 символов
+WARNING_SHORT = f"⚠️ {WARNING_MARK} @dlya.urokov23."
+
+
+def _n(s):
+    """Длина так, как её считает Instagram: эмодзи — 2 символа."""
+    return len(s.encode("utf-16-le")) // 2
+
+
+def _chunks(text, limit):
+    """Разбить текст на куски не длиннее limit — по абзацам и строкам, а не посреди слова."""
+    out, cur = [], ""
+    for line in text.split("\n"):
+        while _n(line) > limit:  # одна строка длиннее лимита — режем по последнему пробелу
+            hard = limit * 2 // 3  # с запасом на эмодзи
+            cut = line.rfind(" ", 0, hard)
+            cut = cut if cut > hard // 2 else hard
+            if cur:
+                out.append(cur.rstrip())
+                cur = ""
+            out.append(line[:cut].rstrip())
+            line = line[cut:].lstrip()
+        if cur and _n(cur) + 1 + _n(line) > limit:
+            out.append(cur.rstrip())
+            cur = line
+        else:
+            cur = cur + "\n" + line if cur else line
+    if cur.strip():
+        out.append(cur.rstrip())
+    return [p.strip("\n") for p in out if p.strip()]
+
+
+def dm_parts(text, single=False):
+    """Готовое сообщение (с предупреждением в конце) -> список частей по MAX_DM символов.
+    single=True — ответ на комментарий: Instagram разрешает только одно сообщение,
+    поэтому сокращаем предупреждение и, если надо, обрезаем текст по границе строки."""
+    if _n(text) <= MAX_DM:
+        return [text]
+    body, _, warn = text.rpartition("\n\n")
+    if WARNING_MARK not in warn:  # предупреждения нет — просто делим/режем текст
+        body, warn = text, ""
+    if single:
+        short = body.rstrip() + "\n\n" + WARNING_SHORT
+        if _n(short) <= MAX_DM:
+            return [short]
+        return [_chunks(body, MAX_DM - _n(WARNING_SHORT) - 2)[0] + "\n\n" + WARNING_SHORT]
+    # обычный директ: несколько сообщений подряд, предупреждение — в конце последнего
+    # (по нему бот узнаёт свои сообщения)
+    parts = _chunks(body, MAX_DM)
+    if warn:
+        if _n(parts[-1]) + 2 + _n(warn) <= MAX_DM:
+            parts[-1] += "\n\n" + warn
+        else:
+            parts.append(warn)
+    return parts
+
+
+def send_dm(desc, page, recipient, text, single=False):
+    """Отправить личное сообщение, разбив его на части, если оно длиннее MAX_DM."""
+    parts = dm_parts(text, single)
+    ok = True
+    for i, part in enumerate(parts):
+        d = desc if len(parts) == 1 else f"{desc} (часть {i + 1}/{len(parts)})"
+        ok = send(d, "POST", f"{page}/messages",
+                  body={"recipient": recipient, "message": {"text": part}}) and ok
+        if not ok:
+            break
+    return ok
+
+
 def hide(c, user, why):
     """Скрыть комментарий: его будут видеть только автор и владелец аккаунта."""
     global hidden_count
@@ -211,9 +281,8 @@ def handle_comments(me):
             if age > PRIVATE_WINDOW:
                 private = None  # старше 7 дней в директ не написать — отвечаем только под комментарием
             if private and not dm_ok:
-                dm_ok = send(f"личное сообщение @{user}", "POST", f"{me['page']}/messages",
-                             body={"recipient": {"comment_id": c["id"]},
-                                   "message": {"text": with_warning(private)}})
+                dm_ok = send_dm(f"личное сообщение @{user}", me["page"], {"comment_id": c["id"]},
+                                with_warning(private), single=True)
                 if dm_ok:
                     dm_sent.add(user)
             if not dm_ok and mentions_dm(public):
@@ -379,9 +448,8 @@ def handle_dms(me):
         gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender["id"])
         if gift is not None:
             if gift:
-                send(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
-                     "POST", f"{me['page']}/messages",
-                     body={"recipient": {"id": sender["id"]}, "message": {"text": with_warning(gift)}})
+                send_dm(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
+                        me["page"], {"id": sender["id"]}, with_warning(gift))
                 done += 1
             continue
         reply = classify_dm(text, first_contact=not mine)
@@ -413,9 +481,8 @@ def handle_dms(me):
         if not reply:
             continue
         preview = text.replace("\n", " ")[:60]
-        send(f"директ @{sender.get('username', sender.get('id'))}: «{preview}» → {reply[:50]}…",
-             "POST", f"{me['page']}/messages",
-             body={"recipient": {"id": sender["id"]}, "message": {"text": with_warning(reply)}})
+        send_dm(f"директ @{sender.get('username', sender.get('id'))}: «{preview}» → {reply[:50]}…",
+                me["page"], {"id": sender["id"]}, with_warning(reply))
         done += 1
     return done
 
