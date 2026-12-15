@@ -27,7 +27,7 @@ from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
-                     DM_INVITE, DM_YOLKA, site_post,
+                     DM_INVITE, DM_YOLKA, DM_QUIZ, site_post,
                      is_reading, is_reading_post, reading_choice, reading_specific,
                      wants)
 
@@ -188,14 +188,15 @@ def handle_comments(me):
             if private is not DM_GIFT_STEPS and ai.enabled() and needs_ai(text) and not is_no_whatsapp(text):
                 about = ("[под рилсом про сайт «Техника чтения»] " if private is DM_TCH else
                          "[под рилсом про сайт-конструктор «Видеоприглашения»] " if private is DM_INVITE else
-                         "[под рилсом про сайт «Ёлка пожеланий»] " if private is DM_YOLKA else "")
+                         "[под рилсом про сайт «Ёлка пожеланий»] " if private is DM_YOLKA else
+                         "[под рилсом про «Новогодний квиз 2027»] " if private is DM_QUIZ else "")
                 r = ai.comment_reply(about + text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_GIFT_STEPS):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_QUIZ, DM_GIFT_STEPS):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)

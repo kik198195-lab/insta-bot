@@ -130,3 +130,16 @@ assert classify_dm("видеоприглашение", True) is DM_INVITE
 assert site_post("https://www.instagram.com/reel/Dg5fOx0tYTJ/") == "invite"
 assert "2 500 ₸" in DM_INVITE and "1 500 ₸" in DM_YOLKA
 print("сайты по подписке: ok")
+
+# «Новогодний квиз 2027»
+from replies import DM_QUIZ, is_quiz_post
+assert site_post("", "🎅 НОВОГОДНИЙ КВИЗ для класса — напишите «КВИЗ»") == "quiz"
+for c in ["+", "Хочу", "Сколько стоит?", "Квиз", "Можно мне?"]:
+    r = classify_comment(c, site="quiz")
+    assert r[1] is DM_QUIZ and "₸" not in r[0], c
+assert classify_comment("Спасибо 😍", site="quiz")[1] is None
+assert classify_comment("Сколько стоит квиз?")[1] is DM_QUIZ
+assert classify_dm("КВИЗ", True) is DM_QUIZ
+assert classify_dm("Новогодний квиз хочу", False) is DM_QUIZ
+assert "2 700 ₸" in DM_QUIZ and not is_quiz_post("", "Умная доска")
+print("квиз: ok")
