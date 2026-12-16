@@ -27,7 +27,7 @@ from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
-                     DM_INVITE, DM_YOLKA, DM_QUIZ, site_post,
+                     DM_INVITE, DM_YOLKA, DM_QUIZ, DM_DRY, DM_ZVUK, DM_COURSE, site_post,
                      is_reading, is_reading_post, reading_choice, reading_specific,
                      wants)
 
@@ -266,7 +266,7 @@ def handle_comments(me):
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_QUIZ, DM_GIFT_STEPS):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_QUIZ, DM_DRY, DM_ZVUK, DM_COURSE, DM_GIFT_STEPS):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)

@@ -164,3 +164,18 @@ one = bot.dm_parts(with_warning(long), single=True)
 assert len(one) == 1 and bot._n(one[0]) <= bot.MAX_DM and bot.WARNING_MARK in one[0]
 assert bot.dm_parts(with_warning("Коротко")) == [with_warning("Коротко")]
 print("длина личных сообщений: ok")
+
+# Кодовые слова из рилсов (план 17–23 декабря)
+from replies import DM_DRY, DM_ZVUK, DM_YOLKA, DM_COURSE, DM_READING, DM_QUIZ
+for w, dm in [("СЧЁТ", DM_DRY), ("счет", DM_DRY), ("Счёт!", DM_DRY), ("ЗВУК", DM_ZVUK), ("Звук 🔥", DM_ZVUK),
+              ("ЁЛКА", DM_YOLKA), ("елка", DM_YOLKA), ("ИИ", DM_COURSE), ("ии", DM_COURSE),
+              ("ЧТЕНИЕ", DM_READING), ("КВИЗ", DM_QUIZ)]:
+    r = classify_comment(w)
+    assert r and r[1] is dm and "₸" not in r[0], (w, r)
+    assert classify_dm(w, False) is dm, w
+    if dm is not DM_READING:
+        assert classify_comment(w, reading="site", site="invite")[1] is dm, w
+assert classify_comment("звук не работает")[1] is not DM_ZVUK
+assert classify_comment("Хочу фонетический тренажёр")[1] is DM_ZVUK
+assert classify_comment("Спасибо")[1] is None
+assert "1 600 ₸" in DM_DRY and "2 490 ₸" in DM_ZVUK

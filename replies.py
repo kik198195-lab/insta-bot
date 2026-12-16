@@ -409,6 +409,55 @@ def site_topic(text):
     return None
 
 
+# ---------- КОДОВЫЕ СЛОВА ИЗ РИЛСОВ (план 17–23 декабря) ----------
+# В рилсе: «Напишите СЧЁТ / ЗВУК / ЁЛКА / ИИ / КВИЗ / ЧТЕНИЕ». Срабатывает, когда комментарий — только это слово.
+_KW_SCHET = r"^\W*сч[её]т\W*$|высыха\w*\s+пример"
+_KW_ZVUK = r"^\W*звук\W*$|^\W*фонетика\W*$|фонетическ\w*\s+(разбор|тренаж)|звуко\s*-?\s*буквен"
+_KW_YOLKA = r"^\W*[её]лка\W*$"
+_KW_AI = r"^\W*(ии|ai|иИ)\W*$"
+COMMENT_REPLY_DRY = "Отправила всё про игру «Высыхающие примеры» вам в директ 📩"
+DM_DRY = (
+    "Здравствуйте! 😊 Рассказываю про игру «Высыхающие примеры» 💧\n\n"
+    "• Устный счёт для 1–4 класса: пример «высыхает» на доске — успей решить, пока не исчез!\n"
+    "• До 10, до 20, двузначные, трёхзначные; +, −, ×, :; в строчку и в столбик\n"
+    "• 1, 2, 4 или 6 примеров сразу, учитель одной кнопкой показывает ответ\n"
+    "• Водой на доске, дыханием на стекле или пальцем на снегу\n"
+    "• Русский, қазақ, o‘zbek, кыргыз тилдеринде, работает без интернета\n\n"
+    "💰 1 600 ₸ / 350 ₽ / 46 000 сум / 340 сом\n"
+    "⭐ Игра есть и в моём Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽, доступ до 31.08.2027\n\n"
+    f"Чтобы заказать, напишите «Счёт» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+COMMENT_REPLY_ZVUK = "Отправила всё про фонетический тренажёр вам в директ 📩"
+DM_ZVUK = (
+    "Здравствуйте! 😊 Рассказываю про тренажёр «Фонетика: разбери слово» 🔤\n\n"
+    "• Фонетический (звуко-буквенный) разбор на интерактивной доске, 2–4 класс\n"
+    "• Ребёнок делит слово на слоги, ставит ударение и даёт характеристику каждому звуку: "
+    "гласный/согласный, твёрдый/мягкий, звонкий/глухой, парный/непарный\n"
+    "• Тренажёр сам проверяет ответы и считает баллы\n\n"
+    "💰 2 490 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
+    "⭐ Тренажёр есть и в моём Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽, доступ до 31.08.2027\n\n"
+    f"Чтобы заказать, напишите «Звук» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+
+
+def keyword_reply(text):
+    """Кодовое слово из рилса → (ответ_в_комментарии, личное_сообщение) или None."""
+    t = (text or "").strip()
+    if _has(_KW_SCHET, t):
+        return COMMENT_REPLY_DRY, DM_DRY
+    if _has(_KW_ZVUK, t):
+        return COMMENT_REPLY_ZVUK, DM_ZVUK
+    if _has(_KW_YOLKA, t):
+        return COMMENT_REPLY_YOLKA, DM_YOLKA
+    if _has(r"^\W*кв[иі]з\W*$", t):
+        return COMMENT_REPLY_QUIZ, DM_QUIZ
+    if _has(_KW_AI, t):
+        return COMMENT_REPLY_COURSE, DM_COURSE
+    return None
+
+
 # ---------- «УМНАЯ ДОСКА» ----------
 # Пост про доску узнаём по подписи или по коду поста в ссылке (instagram.com/reel/КОД/)
 DOSKA_POSTS = {"DgC3MErNlMo"}
@@ -556,6 +605,9 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         return None
     if is_no_whatsapp(t):
         return COMMENT_REPLY_NO_WA, DM_NO_WA
+    kw = keyword_reply(t)
+    if kw:
+        return kw
     if gift and _has(_GIFT, t):
         return COMMENT_REPLY_GIFT, DM_GIFT_STEPS
     if _has(_COURSE, t):
@@ -608,6 +660,9 @@ def classify_dm(text, first_contact):
     t = (text or "").strip()
     if is_no_whatsapp(t):
         return DM_NO_WA
+    kw = keyword_reply(t)
+    if kw:
+        return kw[1]
     if _has(_COURSE, t):
         return DM_COURSE
     if _has(_DOSKA, t):
