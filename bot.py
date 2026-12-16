@@ -294,7 +294,7 @@ def handle_comments(me):
                 public = COMMENT_REPLY_NO_DM
             public = vary(public, c["id"])
             ok = send(f"коммент @{user}: «{text_preview}» → {public}",
-                      "POST", f"{c['id']}/replies", {"message": f"@{user} {public}\n{COMMENT_SIGN}"})
+                      "POST", f"{c['id']}/replies", {"message": f"@{user} {public}" + (f"\n{COMMENT_SIGN}" if COMMENT_SIGN else "")})
             if ok:
                 answered.add(user.lower())
             if ok and HIDE_MODE != "off" and is_buyer(text):
