@@ -42,7 +42,12 @@ PRIVATE_WINDOW = timedelta(days=7)  # личное сообщение на ко�
 FULL = True  # первая проверка запуска читает ВСЕ комментарии, следующие — только 50 свежих
 NOW = datetime.now(timezone.utc)
 DM_WINDOW = timedelta(hours=24)  # Instagram разрешает писать только в течение 24 ч
-WARNING_MARK = "Я пишу только с этого аккаунта"  # есть в каждом сообщении бота
+WARNING_MARK = "ИИ-ассистент Ильмиры"  # есть в каждом сообщении бота
+OLD_MARK = "Я пишу только с этого аккаунта"  # так бот подписывался до 16.12.2026
+
+
+def is_bot_text(t):
+    return WARNING_MARK in (t or "") or OLD_MARK in (t or "")
 HIDE_AGE = timedelta(days=30)    # скрываем комментарии не старше 30 дней
 HIDE_PER_RUN = 40                # не больше 40 скрытий за запуск (старые — постепенно)
 hidden_count = 0
@@ -114,7 +119,7 @@ def send(desc, method, path, params=None, body=None):
 
 
 MAX_DM = 1000  # Instagram не принимает личное сообщение длиннее 1000 символов
-WARNING_SHORT = f"⚠️ {WARNING_MARK} @dlya.urokov23."
+WARNING_SHORT = "🤖 Умничка — ИИ-ассистент Ильмиры."
 
 
 def _n(s):
@@ -434,7 +439,7 @@ def handle_dms(me):
             # Сегодня уже общались. Если последней писала Ильмира сама (без строки-предупреждения
             # бота) — не вмешиваемся. Если писал бот — отвечаем на уточняющий вопрос клиента,
             # но не больше 3 ответов бота за сутки, чтобы не зациклиться.
-            if WARNING_MARK not in mine[0].get("message", "") or len(recent_mine) >= (8 if any(GIFT_MARK in x.get("message", "") for x in mine) else 3):
+            if not is_bot_text(mine[0].get("message", "")) or len(recent_mine) >= (8 if any(GIFT_MARK in x.get("message", "") for x in mine) else 3):
                 print(f"   ждёт ответа Ильмиры: @{sender.get('username', sender.get('id'))}: "
                       f"{last.get('message', '')[:60]}")
                 continue
