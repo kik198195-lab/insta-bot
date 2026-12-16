@@ -27,7 +27,7 @@ from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
-                     DM_INVITE, DM_YOLKA, DM_QUIZ, DM_DRY, DM_ZVUK, DM_COURSE, site_post,
+                     DM_INVITE, DM_YOLKA, DM_QUIZ, DM_DRY, DM_ZVUK, DM_COURSE, COMMENT_SIGN, site_post,
                      is_reading, is_reading_post, reading_choice, reading_specific,
                      wants)
 
@@ -42,12 +42,12 @@ PRIVATE_WINDOW = timedelta(days=7)  # личное сообщение на ко�
 FULL = True  # первая проверка запуска читает ВСЕ комментарии, следующие — только 50 свежих
 NOW = datetime.now(timezone.utc)
 DM_WINDOW = timedelta(hours=24)  # Instagram разрешает писать только в течение 24 ч
-WARNING_MARK = "ИИ-ассистент Ильмиры"  # есть в каждом сообщении бота
+WARNING_MARK = "Сама Ильмира отвечает в WhatsApp"  # есть в конце каждого сообщения бота
 OLD_MARK = "Я пишу только с этого аккаунта"  # так бот подписывался до 16.12.2026
 
 
 def is_bot_text(t):
-    return WARNING_MARK in (t or "") or OLD_MARK in (t or "")
+    return any(m in (t or "") for m in (WARNING_MARK, OLD_MARK, "ИИ-ассистент Ильмиры"))
 HIDE_AGE = timedelta(days=30)    # скрываем комментарии не старше 30 дней
 HIDE_PER_RUN = 40                # не больше 40 скрытий за запуск (старые — постепенно)
 hidden_count = 0
@@ -119,7 +119,7 @@ def send(desc, method, path, params=None, body=None):
 
 
 MAX_DM = 1000  # Instagram не принимает личное сообщение длиннее 1000 символов
-WARNING_SHORT = "🤖 Умничка — ИИ-ассистент Ильмиры."
+WARNING_SHORT = "⚠️ Сама Ильмира отвечает в WhatsApp."
 
 
 def _n(s):
@@ -294,7 +294,7 @@ def handle_comments(me):
                 public = COMMENT_REPLY_NO_DM
             public = vary(public, c["id"])
             ok = send(f"коммент @{user}: «{text_preview}» → {public}",
-                      "POST", f"{c['id']}/replies", {"message": f"@{user} {public}"})
+                      "POST", f"{c['id']}/replies", {"message": f"@{user} {public}\n{COMMENT_SIGN}"})
             if ok:
                 answered.add(user.lower())
             if ok and HIDE_MODE != "off" and is_buyer(text):
