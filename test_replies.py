@@ -155,6 +155,23 @@ assert gift_case(kind="photo", shot=False) == gift_missing(True, False)
 assert gift_case(kind="photo", shot=None) == ""
 assert gift_case(kind="photo", shot=None, age=20) == bot.DM_GIFT_WAIT
 assert gift_case("Сколько стоит умная доска?", kind=None) is None
+assert gift_case("Репост сделала", kind=None) == bot.DM_GIFT_READY
+assert gift_case("Подписалась", kind=None) == bot.DM_GIFT_READY
+assert gift_case("ГОТОВО", who={"id": "other"}, ours=bot.PRIVATE_REPLY_CATALOG) == DM_GIFT_COMMENT
+assert gift_case("ГОТОВО", ours=bot.PRIVATE_REPLY_CATALOG) == DM_GIFT
+for other in ("+", "Хочу", "ГОТОВО", "Спасибо", "Квиз"):
+    assert classify_comment(other, gift=True) is None
+for msg in (DM_GIFT_STEPS, DM_GIFT_COMMENT, bot.DM_GIFT_READY, bot.DM_GIFT_WAIT, DM_GIFT,
+            gift_missing(True, False), gift_missing(False, True), gift_missing(False, False)):
+    outgoing = bot.gift_message(msg)
+    assert bot.is_bot_text(outgoing) and bot._n(outgoing) <= bot.MAX_DM
+    assert "каталог" not in outgoing.lower() and "WhatsApp" not in outgoing
+    assert ("t.me/" in outgoing) == (msg == DM_GIFT)
+for follows in (True, False, None):
+    for proof in (True, False, None):
+        for reply in ("ГОТОВО", "Репост сделала", ""):
+            result = gift_case(reply, follows=follows, kind="photo", shot=proof)
+            assert (GIFT_LINK in (result or "")) == (follows is True and proof is True and reply == "ГОТОВО")
 print("Новогодняя рассылка OK")
 
 # сайты по подписке

@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import ai
 from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GIFT_COMMENT, GIFT_LINK, GIFT_MARK,
-                     gift_missing, has_gift_word, is_gift_done, is_gift_post, is_old_gift_post, is_gift_request,
+                     DM_GIFT_READY, gift_message, is_gift_progress, gift_missing, has_gift_word, is_gift_done, is_gift_post, is_old_gift_post, is_gift_request,
                      COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE,
                      PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
@@ -253,6 +253,7 @@ def handle_comments(me, reel):
         "limit": 25,
     }, limit_pages=max(1, -(-POSTS // 25)))[:POSTS]
     reel.select(media)
+    media.sort(key=lambda m: m["id"] != reel.post_id)  # сначала отвечаем по рассылке
     done, dm_sent = 0, set()
     # Кому уже отвечали публично за последние 7 дней (под любой публикацией)
     answered = set()
@@ -336,7 +337,7 @@ def handle_comments(me, reel):
                 private = None  # старше 7 дней в директ не написать — отвечаем только под комментарием
             if private and not dm_ok:
                 dm_ok = send_dm(f"личное сообщение @{user}", me["page"], {"comment_id": c["id"]},
-                                with_warning(private), single=True)
+                                gift_message(private) if gift else with_warning(private), single=True)
                 if dm_ok:
                     dm_sent.add(user)
             if not dm_ok and mentions_dm(public):
@@ -440,23 +441,26 @@ def shot_ok(message_id, info):
 def gift_reply(msgs, mine, fresh, text, sender, reel):
     """None — другой запрос, пустая строка — подождать, иначе текст ответа."""
     if not reel.start:
-        return None
+        # Если не удалось прочитать публикации, не заменяем ответ по акции каталогом.
+        return "" if is_gift_request(text) or is_gift_done(text) else None
     current = [x for x in msgs if ts(x["created_time"]) >= reel.start]
     incoming = [x for x in current if x not in mine]
     ready = any(is_gift_done(x.get("message")) for x in fresh)
     request = is_gift_request(text)
-    if not incoming or not (request or ready or not text.strip() or len(fresh) > 1):
+    progress = is_gift_progress(text)
+    if not incoming:
         return None
     if any(GIFT_MARK in x.get("message", "") and GIFT_LINK in x.get("message", "") for x in mine):
         return "" if request or ready else None
     if not (gift_keys(sender) & reel.participants):
-        # Один «ПОДАРОК» в директе не заменяет комментария под нужным рилсом.
-        return DM_GIFT_COMMENT if request or (ready and (not mine or any(
-            "подарок" in x.get("message", "").lower() for x in mine))) else None
+        # Даже если ранее уже общались о других материалах, «ГОТОВО» не запускает каталог.
+        return DM_GIFT_COMMENT if request or ready else None
+    if not (progress or request or ready or not text.strip() or len(fresh) > 1):
+        return None
     if request and not ready:
         return DM_GIFT_STEPS
     if not any(is_gift_done(x.get("message")) for x in incoming):
-        return "" if not text.strip() else None
+        return DM_GIFT_READY if progress else ""
     new = {x["id"] for x in fresh}
     try:
         evidence = {}
@@ -467,7 +471,7 @@ def gift_reply(msgs, mine, fresh, text, sender, reel):
                     a.get("image_data") for a in (d.get("attachments") or {}).get("data", []))):
                 evidence[x["id"]] = d
         if not (ready or new.intersection(evidence)):
-            return None
+            return DM_GIFT_READY if progress else None
         follows = call("GET", sender["id"], {"fields": "is_user_follow_business"})["is_user_follow_business"]
         if not isinstance(follows, bool):
             return ""
@@ -494,7 +498,7 @@ def handle_dms(me, reel):
     }).get("data", [])
     print(f"Переписок в директе проверено: {len(convs)}")
     # Предыдущий запуск мог ответить на «ПОДАРОК» обычным каталогом до переключения.
-    automatic = (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS),
+    automatic = (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS), gift_message(DM_GIFT_STEPS),
                  dm_parts(with_warning(PRIVATE_REPLY_CATALOG), single=True)[0])
     done = 0
     for cv in convs:
@@ -544,7 +548,7 @@ def handle_dms(me, reel):
         if gift is not None:
             if gift:
                 send_dm(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
-                        me["page"], {"id": sender["id"]}, with_warning(gift))
+                        me["page"], {"id": sender["id"]}, gift_message(gift))
                 done += 1
             continue
         reply = classify_dm(text, first_contact=not mine)

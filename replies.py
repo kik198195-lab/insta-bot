@@ -151,13 +151,12 @@ DM_GIFT = (
     "Спасибо, что поделились рилсом! Пусть дети радуются празднику уже с порога 🎄"
 )
 DM_GIFT_STEPS = (
-    f"Здравствуйте! 🎁 Вижу ваш комментарий! Чтобы получить {GIFT_MARK} кабинета, "
-    "осталось выполнить три шага.\n\n"
-    "1️⃣ Подпишитесь на @dlya.urokov23.\n"
-    "2️⃣ Сделайте репост этого рилса и пришлите скриншот репоста. "
-    "Можно вместо этого поделиться рилсом в сторис с отметкой @dlya.urokov23.\n"
-    "3️⃣ Напишите сюда «ГОТОВО».\n\n"
-    "После проверки пришлю ссылку на Telegram-группу с пятью вариантами оформления ❤️"
+    f"🎄 Ваш {GIFT_MARK} кабинета — 5 вариантов оформления для печати!\n\n"
+    "Вижу комментарий «ПОДАРОК» ❤️\n"
+    "Проверьте, что вы подписаны на @dlya.urokov23.\n\n"
+    "🔄 Если нажали «Репост», пришлите сюда скриншот, где видно, что репост сделан.\n"
+    "📲 Если поделились рилсом в сторис, отметьте @dlya.urokov23 прямо в ней.\n\n"
+    "Затем напишите «ГОТОВО». Проверю подписку и репост или сторис и пришлю ссылку на Telegram-группу 🎁"
 )
 # У этой подсказки нет GIFT_MARK. Она сама по себе не подтверждает комментарий.
 DM_GIFT_COMMENT = (
@@ -165,6 +164,20 @@ DM_GIFT_COMMENT = (
     "про новогоднее оформление дверей. Затем напишите сюда «ГОТОВО» ❤️"
 )
 COMMENT_REPLY_GIFT = "Отправила в директ условия получения новогоднего подарка 🎁"
+
+
+DM_GIFT_READY = (f"🎄 Чтобы получить {GIFT_MARK} кабинета, напишите «ГОТОВО». "
+                 "Проверю подписку и репост или сторис с отметкой @dlya.urokov23.")
+
+
+def gift_message(text):
+    """В бесплатной рассылке нет каталога, контактов для продаж и платных каналов."""
+    return text.rstrip() + "\n\n🤖 Я ИИ-ассистент Ильмиры. Подарок бесплатный, платить ничего не нужно."
+
+
+def is_gift_progress(text):
+    return _has(r"репост|сторис|сториз|поделил|отметил|подписал|скрин|выполнил|сделал|рассылк|"
+                r"подар|оформлени\w* двер|забрать|получить|готово", text or "")
 
 
 def gift_missing(follows, story):
@@ -637,13 +650,13 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
     t = (text or "").strip()
     if not t or _only_mentions(t):
         return None
+    if gift:
+        return (COMMENT_REPLY_GIFT, DM_GIFT_STEPS) if has_gift_word(t) else None
     if is_no_whatsapp(t):
         return COMMENT_REPLY_NO_WA, DM_NO_WA
     kw = keyword_reply(t)
     if kw:
         return kw
-    if gift and has_gift_word(t):
-        return COMMENT_REPLY_GIFT, DM_GIFT_STEPS
     if _has(_COURSE, t):
         return COMMENT_REPLY_COURSE, DM_COURSE
     if doska or _has(_DOSKA, t):
