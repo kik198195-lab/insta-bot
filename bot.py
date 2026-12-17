@@ -239,6 +239,9 @@ class GiftReel:
                     self.participants.add(("username", c["username"].casefold()))
         # Уже прочитанные страницы не запрашиваем второй раз.
         post["comments"] = {"data": comments}
+        if changed or FULL:
+            print("Новогодний рилс найден, комментариев с кодовым словом:",
+                  sum(has_gift_word(c.get("text")) and not c.get("hidden") for c in comments))
 
 
 def handle_comments(me, reel):
@@ -450,7 +453,7 @@ def gift_reply(msgs, mine, fresh, text, sender, reel):
         # Один «ПОДАРОК» в директе не заменяет комментария под нужным рилсом.
         return DM_GIFT_COMMENT if request or (ready and (not mine or any(
             "подарок" in x.get("message", "").lower() for x in mine))) else None
-    if request:
+    if request and not ready:
         return DM_GIFT_STEPS
     if not any(is_gift_done(x.get("message")) for x in incoming):
         return "" if not text.strip() else None
@@ -490,6 +493,9 @@ def handle_dms(me, reel):
         "limit": 20,
     }).get("data", [])
     print(f"Переписок в директе проверено: {len(convs)}")
+    # Предыдущий запуск мог ответить на «ПОДАРОК» обычным каталогом до переключения.
+    automatic = (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS),
+                 dm_parts(with_warning(PRIVATE_REPLY_CATALOG), single=True)[0])
     done = 0
     for cv in convs:
         if time.monotonic() - START > DEADLINE:
@@ -500,7 +506,7 @@ def handle_dms(me, reel):
         # «ГОТОВО» могло прийти до автоответа на комментарий в этом же проходе.
         author = msgs[0].get("from", {})
         pending = (author.get("id") == me["id"] or author.get("username") == me["username"]) and (
-            msgs[0].get("message") in (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS)))
+            msgs[0].get("message") in automatic)
         if pending:
             msgs = msgs[1:]
             if not msgs:
@@ -529,7 +535,8 @@ def handle_dms(me, reel):
                 break
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
-        if pending and not any(is_gift_done(x.get("message")) for x in msgs[:len(client_text)]):
+        if pending and (not (gift_keys(sender) & reel.participants)
+                        or not any(is_gift_done(x.get("message")) for x in msgs[:len(client_text)])):
             continue
         gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender, reel)
         if pending and gift is None:
