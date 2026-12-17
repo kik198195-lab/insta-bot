@@ -145,6 +145,7 @@ assert gift_case(ours="") == DM_GIFT  # комментарий и «готово
 assert gift_case(who={"id": "other"}, ours="") == DM_GIFT_COMMENT
 assert gift_case(text="Подарок", who={"id": "other"}, ours="") == DM_GIFT_COMMENT
 assert gift_case(text="") == ""
+assert gift_case(text="", kind="photo") == bot.DM_GIFT_READY
 assert gift_case(follows=False) == gift_missing(False, True)
 assert gift_case(follows=None) == ""
 assert gift_case(kind=None) == gift_missing(True, False)

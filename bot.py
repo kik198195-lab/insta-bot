@@ -13,7 +13,6 @@
 Бот сам понимает, что уже ответил: если под комментарием есть ответ от аккаунта
 (бота, SMMBOT или Ильмиры) — пропускает. Поэтому база данных не нужна.
 """
-import hashlib
 import json
 import os
 import sys
@@ -396,13 +395,6 @@ def replied_story(message_id):
 
 _shots = {}
 
-# Отпечатки двух сообщений, в которых уже вручную проверены именно эти сторис.
-# Не заменяют проверку подписки, комментария и «ГОТОВО». Не принимают копию от другого человека.
-_REVIEWED = {
-    "f4f4af12c3f621c3012683d77be3d6d4c84b03e3f089e0223b12d027825e6410",
-    "f5a3be8707fba1a39e9bf64f3623e6fa0bc1dd99e38d21a254b72caf22ec9efb",
-}
-
 
 def proof_urls(info):
     attachments = info.get("attachments") or {}
@@ -421,9 +413,6 @@ def shot_ok(message_id, info):
     """False только при явном отказе. Недоступное вложение или модель — повод повторить проверку."""
     if message_id in _shots:
         return _shots[message_id]
-    if hashlib.sha256(message_id.encode()).hexdigest() in _REVIEWED:
-        print("   Подарок: публикация подтверждена при ручной проверке")
-        return True
     mention = (info.get("story") or {}).get("mention") or {}
     urls = [mention.get("link"), *proof_urls(info)]
     if mention.get("id") and not any(urls):
@@ -484,7 +473,17 @@ def gift_reply(msgs, mine, fresh, text, sender, reel):
             return DM_GIFT_STEPS
         if progress:
             return DM_GIFT_READY
-        return None if text.strip() else ""
+        # Фото без слова «ГОТОВО» не должно оставлять участника без ответа.
+        if not text.strip():
+            for x in fresh:
+                try:
+                    d = call("GET", x["id"], {"fields": "story,attachments"})
+                except RuntimeError:
+                    return ""
+                if not d.get("story") and list(proof_urls(d)):
+                    return DM_GIFT_READY
+            return ""
+        return None
     new = {x["id"] for x in fresh}
     try:
         evidence = {}
@@ -542,6 +541,9 @@ def handle_dms(me, reel):
             gift_message(gift_missing(True, False)), gift_message(DM_GIFT_WAIT))
         pending = sent_by_us and previous in automatic
         if retry:
+            if previous == gift_message(gift_missing(True, False)) and not any(
+                    not (x.get("message") or "").strip() for x in msgs[1:]):
+                continue  # не запрашиваем по кругу сведения о переписке без вложений
             if any(GIFT_LINK in (m.get("message") or "") and GIFT_MARK in (m.get("message") or "")
                    for m in msgs):
                 continue
