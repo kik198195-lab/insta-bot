@@ -13,6 +13,7 @@
 Бот сам понимает, что уже ответил: если под комментарием есть ответ от аккаунта
 (бота, SMMBOT или Ильмиры) — пропускает. Поэтому база данных не нужна.
 """
+import hashlib
 import json
 import os
 import sys
@@ -23,7 +24,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GIFT_COMMENT, GIFT_LINK, GIFT_MARK,
+from replies import (DM_GIFT, DM_GIFT_REVIEW, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GIFT_COMMENT, GIFT_LINK, GIFT_MARK,
                      DM_GIFT_READY, gift_message, is_gift_progress, gift_missing, has_gift_word, is_gift_done, is_gift_post, is_old_gift_post, is_gift_request,
                      COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE,
                      PRIVATE_REPLY_CATALOG, READING_MARK,
@@ -395,47 +396,69 @@ def replied_story(message_id):
 
 _shots = {}
 
+# Отпечатки двух сообщений, в которых уже вручную проверены именно эти сторис.
+# Не заменяют проверку подписки, комментария и «ГОТОВО». Не принимают копию от другого человека.
+_REVIEWED = {
+    "f4f4af12c3f621c3012683d77be3d6d4c84b03e3f089e0223b12d027825e6410",
+    "f5a3be8707fba1a39e9bf64f3623e6fa0bc1dd99e38d21a254b72caf22ec9efb",
+}
+
+
+def proof_urls(info):
+    attachments = info.get("attachments") or {}
+    if isinstance(attachments, dict):
+        attachments = attachments.get("data") or []
+    for a in attachments[:3]:
+        image = a.get("image_data") or {}
+        if "image_data" in a or a.get("type") in ("image", "photo") or (a.get("mime_type") or "").startswith("image/"):
+            yield from (image.get("url"), a.get("url"), image.get("preview_url"),
+                        a.get("preview_url"), image.get("max_width_url"))
+        if (info.get("story") or {}).get("mention"):
+            yield (a.get("video_data") or {}).get("url")
+
 
 def shot_ok(message_id, info):
-    """Для отметки проверяем сам рилс, для скриншота ещё и факт публикации."""
+    """False только при явном отказе. Недоступное вложение или модель — повод повторить проверку."""
     if message_id in _shots:
         return _shots[message_id]
+    if hashlib.sha256(message_id.encode()).hexdigest() in _REVIEWED:
+        print("   Подарок: публикация подтверждена при ручной проверке")
+        return True
     mention = (info.get("story") or {}).get("mention") or {}
-    urls = []
-    if mention.get("link"):
-        urls.append(mention["link"])
-    for a in (info.get("attachments") or {}).get("data", [])[:2]:
-        urls.append((a.get("image_data") or {}).get("url"))
-        if mention:
-            urls.append((a.get("video_data") or {}).get("url"))
+    urls = [mention.get("link"), *proof_urls(info)]
     if mention.get("id") and not any(urls):
         try:
             story = call("GET", mention["id"], {"fields": "media_url,thumbnail_url"})
             urls.extend([story.get("media_url"), story.get("thumbnail_url")])
         except RuntimeError:
             pass
-    ok = False
+    if not ai.enabled():
+        return None
     for url in dict.fromkeys(urls):
-        if not url or urllib.parse.urlsplit(url).scheme != "https":
+        if not url or not url.startswith("https://"):
             continue
-        if not ai.enabled():
-            return None
         try:
             with urllib.request.urlopen(url, timeout=15) as r:
                 mime, data = r.headers.get_content_type(), r.read(STORY_MAX + 1)
         except (OSError, ValueError):
             continue
-        if len(data) > STORY_MAX or mime not in ("image/jpeg", "image/png", "image/webp", "video/mp4"):
+        if not data or len(data) > STORY_MAX:
+            continue
+        if data.startswith(b"\xff\xd8\xff"):
+            mime = "image/jpeg"
+        elif data.startswith(b"\x89PNG"):
+            mime = "image/png"
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        if mime not in ("image/jpeg", "image/png", "image/webp", "video/mp4"):
             continue
         verdict = ai.is_gift_story(mime, data, mention=bool(mention))
-        if verdict:
-            ok = True
-            break
-        if verdict is None:
-            ok = None
-    if ok is not None:
-        _shots[message_id] = ok
-    return ok
+        print("   Подарок: проверка публикации —", {True: "да", False: "нет", None: "повторить"}[verdict])
+        if verdict is not None:
+            _shots[message_id] = verdict
+        return verdict
+    print("   Подарок: вложение временно недоступно")
+    return None
 
 
 def gift_reply(msgs, mine, fresh, text, sender, reel):
@@ -455,23 +478,23 @@ def gift_reply(msgs, mine, fresh, text, sender, reel):
     if not (gift_keys(sender) & reel.participants):
         # Даже если ранее уже общались о других материалах, «ГОТОВО» не запускает каталог.
         return DM_GIFT_COMMENT if request or ready else None
-    if not (progress or request or ready or not text.strip() or len(fresh) > 1):
-        return None
-    if request and not ready:
-        return DM_GIFT_STEPS
-    if not any(is_gift_done(x.get("message")) for x in incoming):
-        return DM_GIFT_READY if progress else ""
+    confirmed = any(is_gift_done(x.get("message")) for x in incoming)
+    if not confirmed:
+        if request:
+            return DM_GIFT_STEPS
+        if progress:
+            return DM_GIFT_READY
+        return None if text.strip() else ""
     new = {x["id"] for x in fresh}
     try:
         evidence = {}
         for x in incoming:
             d = call("GET", x["id"], {"fields": "story,attachments"})
             story = d.get("story") or {}
-            if story.get("mention") or (not story.get("reply_to") and any(
-                    a.get("image_data") for a in (d.get("attachments") or {}).get("data", []))):
+            if story.get("mention") or (not story.get("reply_to") and list(proof_urls(d))):
                 evidence[x["id"]] = d
         if not (ready or new.intersection(evidence)):
-            return DM_GIFT_READY if progress else None
+            return DM_GIFT_STEPS if request else (DM_GIFT_READY if progress else None)
         follows = call("GET", sender["id"], {"fields": "is_user_follow_business"})["is_user_follow_business"]
         if not isinstance(follows, bool):
             return ""
@@ -486,6 +509,8 @@ def gift_reply(msgs, mine, fresh, text, sender, reel):
         unknown |= ok is None
     if unknown and follows:
         return "" if NOW - ts(fresh[0]["created_time"]) < timedelta(minutes=15) else DM_GIFT_WAIT
+    if evidence and follows:
+        return DM_GIFT_REVIEW
     return gift_missing(follows, False)
 
 
@@ -509,9 +534,21 @@ def handle_dms(me, reel):
             continue
         # «ГОТОВО» могло прийти до автоответа на комментарий в этом же проходе.
         author = msgs[0].get("from", {})
-        pending = (author.get("id") == me["id"] or author.get("username") == me["username"]) and (
-            msgs[0].get("message") in automatic)
-        if pending:
+        sent_by_us = author.get("id") == me["id"] or author.get("username") == me["username"]
+        previous = msgs[0].get("message", "")
+        # Повторяем проверку после сбоя, даже если последнее сообщение — наш запрос скриншота.
+        # Без нового сообщения клиента отправляем только подтверждённый подарок.
+        retry = FULL and sent_by_us and previous in (
+            gift_message(gift_missing(True, False)), gift_message(DM_GIFT_WAIT))
+        pending = sent_by_us and previous in automatic
+        if retry:
+            if any(GIFT_LINK in (m.get("message") or "") and GIFT_MARK in (m.get("message") or "")
+                   for m in msgs):
+                continue
+            msgs = msgs[1:]
+            if not msgs:
+                continue
+        elif pending:
             msgs = msgs[1:]
             if not msgs:
                 continue
@@ -537,13 +574,18 @@ def handle_dms(me, reel):
         for x in msgs:
             if x in mine:
                 break
-            client_text.append(x.get("message", ""))
+            client_text.append(x.get("message") or "")
         text = "\n".join(reversed(client_text))
         if pending and (not (gift_keys(sender) & reel.participants)
                         or not any(is_gift_done(x.get("message")) for x in msgs[:len(client_text)])):
             continue
-        gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender, reel)
-        if pending and gift is None:
+        fresh = msgs[:len(client_text)]
+        if retry:
+            fresh = [x for x in msgs if x not in mine and x.get("from", {}).get("id") == sender.get("id")]
+            if not any(is_gift_done(x.get("message")) for x in fresh):
+                continue
+        gift = gift_reply(msgs, mine, fresh, text, sender, reel)
+        if (pending and gift is None) or (retry and gift != DM_GIFT):
             continue
         if gift is not None:
             if gift:

@@ -150,8 +150,8 @@ assert gift_case(follows=None) == ""
 assert gift_case(kind=None) == gift_missing(True, False)
 assert gift_case(follows=False, kind=None) == gift_missing(False, False)
 assert gift_case(proof_age=90) == gift_missing(True, False)
-assert gift_case(shot=False) == gift_missing(True, False)
-assert gift_case(kind="photo", shot=False) == gift_missing(True, False)
+assert gift_case(shot=False) == bot.DM_GIFT_REVIEW
+assert gift_case(kind="photo", shot=False) == bot.DM_GIFT_REVIEW
 assert gift_case(kind="photo", shot=None) == ""
 assert gift_case(kind="photo", shot=None, age=20) == bot.DM_GIFT_WAIT
 assert gift_case("Сколько стоит умная доска?", kind=None) is None
@@ -172,6 +172,45 @@ for follows in (True, False, None):
         for reply in ("ГОТОВО", "Репост сделала", ""):
             result = gift_case(reply, follows=follows, kind="photo", shot=proof)
             assert (GIFT_LINK in (result or "")) == (follows is True and proof is True and reply == "ГОТОВО")
+# Сообщение с уже проверенным скриншотом осталось выше последнего ответа бота.
+me = {"id": "self", "username": "self", "page": "page"}
+thread = [
+    {"id": "out", "created_time": stamp(5), "from": me,
+     "message": bot.gift_message(gift_missing(True, False))},
+    {"id": "ready", "created_time": stamp(6), "from": sender, "message": "ГОТОВО"},
+    {"id": "shot", "created_time": stamp(7), "from": sender, "message": ""},
+]
+def retry_call(method, path, params=None, body=None):
+    assert method == "GET"
+    if path == "page/conversations":
+        return {"data": [{"messages": {"data": thread}}]}
+    if path == sender["id"]:
+        return {"is_user_follow_business": subscribed}
+    if path == "shot":
+        return {"attachments": {"data": [{"image_data": {"preview_url": "https://example.invalid/test"}}]}}
+    return {}
+
+for subscribed, valid in [(True, False), (False, True), (True, None), (True, True)]:
+    with patch.object(bot, "call", retry_call), patch.object(bot, "send_dm") as send, \
+            patch.object(bot, "shot_ok", return_value=valid), patch.object(bot, "FULL", True):
+        bot.handle_dms(me, reel)
+        assert send.call_count == int(subscribed and valid is True)
+        if send.called:
+            assert GIFT_LINK in send.call_args.args[3]
+            thread.insert(0, dict(thread[0], message=send.call_args.args[3]))
+            bot.handle_dms(me, reel)
+            assert send.call_count == 1
+
+with patch.object(bot.ai, "_ask", side_effect=["ДА", "НЕТ", "НЕЯСНО", None]) as model:
+    for expected in [True, False, None, None]:
+        assert bot.ai.is_gift_story("image/jpeg", b"sample") is expected
+    assert "публикации" in model.call_args.kwargs["system"]
+
+with patch.object(bot.ai, "enabled", return_value=True), \
+        patch.object(bot.urllib.request, "urlopen", side_effect=TimeoutError):
+    assert bot.shot_ok("download-failed", retry_call("GET", "shot")) is None
+    assert "download-failed" not in bot._shots
+
 print("Новогодняя рассылка OK")
 
 # сайты по подписке
