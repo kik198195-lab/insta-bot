@@ -289,3 +289,26 @@ assert classify_comment("звук не работает")[1] is not DM_ZVUK
 assert classify_comment("Хочу фонетический тренажёр")[1] is DM_ZVUK
 assert classify_comment("Спасибо")[1] is None
 assert "1 600 ₸" in DM_DRY and "2 490 ₸" in DM_ZVUK
+
+# Счётчик подарка
+for msg, kind in [(DM_GIFT, "ссылка"), (DM_GIFT_STEPS, "условия"), (gift_missing(False, True), "нет подписки"),
+                  (gift_missing(False, False), "нет подписки"), (gift_missing(True, False), "нет сторис/скриншота"),
+                  (bot.DM_GIFT_WAIT, "другое")]:
+    assert bot.gift_kind(bot.gift_message(msg)) == kind, (msg, kind)
+assert "1️⃣ Подпишитесь на @dlya.urokov23" in DM_GIFT_STEPS and GIFT_MARK in DM_GIFT_STEPS
+import stats
+ig = {"id": "self", "username": "self"}
+today = bot.NOW.strftime("%Y-%m-%dT%H:%M:%S+0000")
+def conv(user, *texts):
+    return {"messages": {"data": [{"from": {"id": user, "username": user}, "message": "ГОТОВО", "created_time": today}]
+                         + [{"from": ig, "message": bot.gift_message(t), "created_time": today} for t in texts]}}
+fake = {"data": [conv("anna", DM_GIFT, gift_missing(False, True)), conv("bob", gift_missing(False, True)),
+                 conv("kate", DM_GIFT_STEPS)]}
+import io, contextlib
+out = io.StringIO()
+with patch.object(bot, "call", return_value=fake), contextlib.redirect_stdout(out):
+    stats.gift_report(ig, "page")
+report = out.getvalue()
+assert "ссылку получили (1): @anna" in report, report
+assert "так и не получили (1): @bob" in report, report
+print("счётчик подарка: ok")

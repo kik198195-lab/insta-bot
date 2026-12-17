@@ -2,7 +2,7 @@
 """Статистика рилсов и активности бота. Ничего не отправляет.
 Запуск на GitHub: Run workflow → mode: stats
 """
-from collections import Counter
+from collections import Counter, defaultdict
 
 import bot
 
@@ -20,8 +20,49 @@ def ins(mid, metrics):
         return {"err": str(e)[:160]}
 
 
+def gift_report(ig, page_id, days=7):
+    """Подарок по дням: сколько ссылок выдано и сколько отказов из-за подписки.
+    Считаем по сообщениям бота в директе (последние 10 в каждой переписке)."""
+    convs = bot.get_all(f"{page_id}/conversations", {
+        "platform": "instagram",
+        "fields": "id,updated_time,messages.limit(10){id,from,to,message,created_time}",
+        "limit": 25,
+    }, limit_pages=40)
+    per_day = defaultdict(Counter)
+    who = defaultdict(lambda: defaultdict(set))  # день → вид ответа → кому
+    for cv in convs:
+        msgs = cv.get("messages", {}).get("data", [])
+        client = next((m["from"].get("username") or m["from"].get("id") for m in msgs
+                       if m.get("from", {}).get("id") != ig["id"]), None)
+        for m in msgs:
+            if m.get("from", {}).get("id") != ig["id"]:
+                continue
+            text = m.get("message") or ""
+            if bot.GIFT_MARK not in text:
+                continue
+            kind = bot.gift_kind(text)
+            if kind == "другое":
+                continue
+            day = m["created_time"][:10]
+            name = client or ((m.get("to") or {}).get("data") or [{}])[0].get("username", "?")
+            if name not in who[day][kind]:
+                per_day[day][kind] += 1
+                who[day][kind].add(name)
+    kinds = ("условия", "ссылка", "нет подписки", "нет сторис/скриншота")
+    print(f"\nПодарок по дням (UTC; переписок просмотрено: {len(convs)}):")
+    print("  день        " + "  ".join(f"{k:>12}" for k in kinds))
+    for d in sorted(per_day)[-days:]:
+        print(f"  {d}  " + "  ".join(f"{per_day[d][k]:>12}" for k in kinds))
+    today = bot.NOW.strftime("%Y-%m-%d")
+    got = who[today]["ссылка"]
+    refused = who[today]["нет подписки"] - got
+    print(f"\nСегодня ({today}) ссылку получили ({len(got)}): " + ", ".join(sorted(f"@{u}" for u in got)))
+    print(f"Сегодня отказ из-за подписки и ссылки так и не получили ({len(refused)}): "
+          + ", ".join(sorted(f"@{u}" for u in refused)))
+
+
 def main():
-    page = bot.call("GET", "me", {"fields": "instagram_business_account{id,username,followers_count,media_count}"})
+    page = bot.call("GET", "me", {"fields": "id,instagram_business_account{id,username,followers_count,media_count}"})
     ig = page["instagram_business_account"]
     print(f"@{ig['username']}  подписчиков {ig.get('followers_count')}  публикаций {ig.get('media_count')}")
     print("Сейчас (UTC):", bot.NOW.strftime("%Y-%m-%d %H:%M"))
@@ -62,6 +103,11 @@ def main():
     print("\nСамые частые тексты ответов:")
     for t, n in same.most_common(6):
         print(f"  {n:4} × {t}")
+
+    try:
+        gift_report(ig, page["id"])
+    except RuntimeError as e:
+        print("\nПодарок: ошибка", str(e)[:200])
 
     # Общий охват аккаунта по дням
     try:

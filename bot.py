@@ -13,6 +13,7 @@
 Бот сам понимает, что уже ответил: если под комментарием есть ответ от аккаунта
 (бота, SMMBOT или Ильмиры) — пропускает. Поэтому база данных не нужна.
 """
+from collections import Counter
 import json
 import os
 import sys
@@ -340,6 +341,8 @@ def handle_comments(me, reel):
                                 gift_message(private) if gift else with_warning(private), single=True)
                 if dm_ok:
                     dm_sent.add(user)
+                    if gift:
+                        GIFT_STATS[gift_kind(private)] += 1
             if not dm_ok and mentions_dm(public):
                 public = COMMENT_REPLY_NO_DM
             public = vary(public, c["id"])
@@ -448,6 +451,22 @@ def shot_ok(message_id, info):
         return verdict
     print("   Подарок: вложение временно недоступно")
     return None
+
+
+GIFT_STATS = Counter()  # итоги подарка за этот запуск — печатаем в конце журнала
+
+
+def gift_kind(text):
+    """Что за ответ по подарку ушёл — для счётчика в журнале и в stats.py."""
+    if GIFT_LINK in text:
+        return "ссылка"
+    if "Подпишитесь на @dlya.urokov23" in text and GIFT_MARK in text and "Как получить" not in text:
+        return "нет подписки"
+    if text.startswith(gift_missing(True, False)[:40]):
+        return "нет сторис/скриншота"
+    if GIFT_MARK in text and ("Как получить" in text or "Вижу комментарий" in text):
+        return "условия"
+    return "другое"
 
 
 def gift_reply(msgs, mine, fresh, text, sender, reel, mentions_only=False):
@@ -559,14 +578,16 @@ def handle_dms(me, reel):
         gift = gift_reply(msgs, mine, fresh, text, sender, reel, mentions_only=recheck)
         if recheck:
             if gift == DM_GIFT:
-                send_dm(f"подарок (перепроверка сторис) @{sender.get('username', sender.get('id'))}",
-                        me["page"], {"id": sender["id"]}, gift_message(gift))
+                if send_dm(f"подарок (перепроверка сторис) @{sender.get('username', sender.get('id'))}",
+                           me["page"], {"id": sender["id"]}, gift_message(gift)):
+                    GIFT_STATS["ссылка"] += 1
                 done += 1
             continue
         if gift is not None:
             if gift:
-                send_dm(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
-                        me["page"], {"id": sender["id"]}, gift_message(gift))
+                if send_dm(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
+                           me["page"], {"id": sender["id"]}, gift_message(gift)):
+                    GIFT_STATS[gift_kind(gift)] += 1
                 done += 1
             continue
         reply = classify_dm(text, first_contact=not mine)
@@ -644,6 +665,8 @@ def main():
         print(f"--- пауза {GAP // 60} мин, затем проверка №{n} ---", flush=True)
         time.sleep(GAP)
         errors = one_pass(me, reel)
+    if GIFT_STATS:
+        print("Подарок за этот запуск: " + ", ".join(f"{k} — {v}" for k, v in GIFT_STATS.items()))
     sys.exit(1 if errors == 2 else 0)
 
 
