@@ -87,7 +87,7 @@ print("Техника чтения OK")
 # Новогодняя бесплатная рассылка. Все вызовы Instagram и распознавания подменены.
 from unittest.mock import patch
 import bot
-from replies import (DM_GIFT, DM_GIFT_COMMENT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK,
+from replies import (DM_GIFT, DM_GIFT_COMMENT, DM_GIFT_REVIEW, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK,
                      gift_missing, is_gift_post, is_gift_done)
 
 cap = ("🎁 БЕСПЛАТНАЯ РАССЫЛКА! 🎁\nПодпишитесь на @dlya.urokov23. Сделайте репост этого рилса "
@@ -138,28 +138,28 @@ def gift_case(text="ГОТОВО", follows=True, kind="mention", shot=True, proo
         return bot.gift_reply([c] + proof + o, o, [c] + proof, text, who, reel)
 
 
-assert gift_case() == DM_GIFT and gift_case(kind="photo") == DM_GIFT
-assert gift_case(ours="оформление доски к 16 декабря " + GIFT_LINK) == DM_GIFT
-assert gift_case(ours=DM_GIFT) == ""
-assert gift_case(ours="") == DM_GIFT  # комментарий и «готово» до автоответа
-assert gift_case(who={"id": "other"}, ours="") == DM_GIFT_COMMENT
-assert gift_case(text="Подарок", who={"id": "other"}, ours="") == DM_GIFT_COMMENT
-assert gift_case(text="") == ""
-assert gift_case(text="", kind="photo") == bot.DM_GIFT_READY
-assert gift_case(follows=False) == gift_missing(False, True)
+# Как в рассылке к 16 декабря: подписка + отметка в сторис → ссылка сразу, без нейросети
+with patch.object(bot, "shot_ok", side_effect=AssertionError("сторис не проверяем нейросетью")):
+    assert gift_case() == DM_GIFT
+    assert gift_case(text="") == DM_GIFT                      # отметка в сторис без слова «ГОТОВО»
+    assert gift_case(text="", who={"id": "new"}, ours="") == DM_GIFT  # не нашли комментарий — сторис всё равно видна
+    assert gift_case(ours=bot.PRIVATE_REPLY_CATALOG) == DM_GIFT
+    assert gift_case(follows=False) == gift_missing(False, True)
+assert gift_case(kind="photo") == DM_GIFT
+assert gift_case(ours=DM_GIFT) is None                        # уже получил — обычный разговор
 assert gift_case(follows=None) == ""
 assert gift_case(kind=None) == gift_missing(True, False)
 assert gift_case(follows=False, kind=None) == gift_missing(False, False)
-assert gift_case(proof_age=90) == gift_missing(True, False)
-assert gift_case(shot=False) == bot.DM_GIFT_REVIEW
-assert gift_case(kind="photo", shot=False) == bot.DM_GIFT_REVIEW
+assert gift_case(proof_age=90) == gift_missing(True, False)   # сторис до рилса не считается
+assert gift_case(kind="photo", shot=False) == gift_missing(True, False)
 assert gift_case(kind="photo", shot=None) == ""
-assert gift_case(kind="photo", shot=None, age=20) == bot.DM_GIFT_WAIT
+assert gift_case(kind="photo", shot=None, age=20, proof_age=20) == bot.DM_GIFT_WAIT
 assert gift_case("Сколько стоит умная доска?", kind=None) is None
-assert gift_case("Репост сделала", kind=None) == bot.DM_GIFT_READY
-assert gift_case("Подписалась", kind=None) == bot.DM_GIFT_READY
-assert gift_case("ГОТОВО", who={"id": "other"}, ours=bot.PRIVATE_REPLY_CATALOG) == DM_GIFT_COMMENT
-assert gift_case("ГОТОВО", ours=bot.PRIVATE_REPLY_CATALOG) == DM_GIFT
+assert gift_case("Репост сделала", kind=None) == gift_missing(True, False)
+# Комментария не нашли: на «ГОТОВО»/«ПОДАРОК» — условия (а не отказ «напишите в комментариях»)
+assert gift_case(who={"id": "other"}, ours="", kind=None) == DM_GIFT_STEPS
+assert gift_case(text="Подарок", who={"id": "other"}, ours="", kind=None) == DM_GIFT_STEPS
+assert gift_case(text="Привет", who={"id": "other"}, ours="", kind=None) is None
 for other in ("+", "Хочу", "ГОТОВО", "Спасибо", "Квиз"):
     assert classify_comment(other, gift=True) is None
 for msg in (DM_GIFT_STEPS, DM_GIFT_COMMENT, bot.DM_GIFT_READY, bot.DM_GIFT_WAIT, DM_GIFT,
@@ -170,37 +170,54 @@ for msg in (DM_GIFT_STEPS, DM_GIFT_COMMENT, bot.DM_GIFT_READY, bot.DM_GIFT_WAIT,
     assert ("t.me/" in outgoing) == (msg == DM_GIFT)
 for follows in (True, False, None):
     for proof in (True, False, None):
-        for reply in ("ГОТОВО", "Репост сделала", ""):
-            result = gift_case(reply, follows=follows, kind="photo", shot=proof)
-            assert (GIFT_LINK in (result or "")) == (follows is True and proof is True and reply == "ГОТОВО")
-# Сообщение с уже проверенным скриншотом осталось выше последнего ответа бота.
+        result = gift_case("ГОТОВО", follows=follows, kind="photo", shot=proof)
+        assert (GIFT_LINK in (result or "")) == (follows is True and proof is True)
+
+# Перепроверка: прошлая версия бота ответила отказом, хотя отметка в сторис была.
 me = {"id": "self", "username": "self", "page": "page"}
-thread = [
-    {"id": "out", "created_time": stamp(5), "from": me,
-     "message": bot.gift_message(gift_missing(True, False))},
-    {"id": "ready", "created_time": stamp(6), "from": sender, "message": "ГОТОВО"},
-    {"id": "shot", "created_time": stamp(7), "from": sender, "message": ""},
-]
+def stuck_thread(ours, proof="mention"):
+    return [
+        {"id": "out", "created_time": stamp(5), "from": me, "message": bot.gift_message(ours)},
+        {"id": "ready", "created_time": stamp(6), "from": sender, "message": "ГОТОВО"},
+        {"id": proof, "created_time": stamp(7), "from": sender, "message": ""},
+        {"id": "steps", "created_time": stamp(30), "from": me, "message": bot.gift_message(DM_GIFT_STEPS)},
+    ]
 def retry_call(method, path, params=None, body=None):
     assert method == "GET"
     if path == "page/conversations":
         return {"data": [{"messages": {"data": thread}}]}
     if path == sender["id"]:
         return {"is_user_follow_business": subscribed}
+    if path == "mention":
+        return {"story": {"mention": {"id": "s"}}}
     if path == "shot":
         return {"attachments": {"data": [{"image_data": {"preview_url": "https://example.invalid/test"}}]}}
     return {}
 
-for subscribed, valid in [(True, False), (False, True), (True, None), (True, True)]:
+for ours, proof, subscribed, full, sends in [
+        (DM_GIFT_REVIEW, "mention", True, True, 1),
+        (DM_GIFT_COMMENT, "mention", True, True, 1),
+        (bot.DM_GIFT_WAIT, "mention", True, True, 1),
+        (DM_GIFT_REVIEW, "mention", False, True, 0),   # не подписан — молчим, не напоминаем по кругу
+        (DM_GIFT_REVIEW, "shot", True, True, 0),       # скриншоты повторно не гоняем через нейросеть
+        (DM_GIFT_REVIEW, "mention", True, False, 0),   # перепроверка только в первом проходе запуска
+        ("Ильмира: напишу позже", "mention", True, True, 0)]:
+    thread = stuck_thread(ours, proof)
     with patch.object(bot, "call", retry_call), patch.object(bot, "send_dm") as send, \
-            patch.object(bot, "shot_ok", return_value=valid), patch.object(bot, "FULL", True):
+            patch.object(bot, "shot_ok", return_value=True), patch.object(bot, "FULL", full):
         bot.handle_dms(me, reel)
-        assert send.call_count == int(subscribed and valid is True)
-        if send.called:
+        assert send.call_count == sends, (ours, proof, subscribed, full)
+        if sends:
             assert GIFT_LINK in send.call_args.args[3]
-            thread.insert(0, dict(thread[0], message=send.call_args.args[3]))
+            thread.insert(0, dict(thread[0], id="link", message=send.call_args.args[3]))
             bot.handle_dms(me, reel)
             assert send.call_count == 1
+thread = stuck_thread(DM_GIFT_STEPS)  # обычный случай: клиент ответил последним
+thread = thread[1:]
+subscribed = True
+with patch.object(bot, "call", retry_call), patch.object(bot, "send_dm") as send, patch.object(bot, "FULL", False):
+    bot.handle_dms(me, reel)
+    assert send.call_count == 1 and GIFT_LINK in send.call_args.args[3]
 
 with patch.object(bot.ai, "_ask", side_effect=["ДА", "НЕТ", "НЕЯСНО", None]) as model:
     for expected in [True, False, None, None]:

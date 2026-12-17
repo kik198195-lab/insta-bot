@@ -450,67 +450,56 @@ def shot_ok(message_id, info):
     return None
 
 
-def gift_reply(msgs, mine, fresh, text, sender, reel):
-    """None — другой запрос, пустая строка — подождать, иначе текст ответа."""
-    if not reel.start:
-        # Если не удалось прочитать публикации, не заменяем ответ по акции каталогом.
-        return "" if is_gift_request(text) or is_gift_done(text) else None
-    current = [x for x in msgs if ts(x["created_time"]) >= reel.start]
-    incoming = [x for x in current if x not in mine]
-    ready = any(is_gift_done(x.get("message")) for x in fresh)
-    request = is_gift_request(text)
-    progress = is_gift_progress(text)
-    if not incoming:
-        return None
-    if any(GIFT_MARK in x.get("message", "") and GIFT_LINK in x.get("message", "") for x in mine):
-        return "" if request or ready else None
-    if not (gift_keys(sender) & reel.participants):
-        # Даже если ранее уже общались о других материалах, «ГОТОВО» не запускает каталог.
-        return DM_GIFT_COMMENT if request or ready else None
-    confirmed = any(is_gift_done(x.get("message")) for x in incoming)
-    if not confirmed:
-        if request:
-            return DM_GIFT_STEPS
-        if progress:
-            return DM_GIFT_READY
-        # Фото без слова «ГОТОВО» не должно оставлять участника без ответа.
-        if not text.strip():
-            for x in fresh:
-                try:
-                    d = call("GET", x["id"], {"fields": "story,attachments"})
-                except RuntimeError:
-                    return ""
-                if not d.get("story") and list(proof_urls(d)):
-                    return DM_GIFT_READY
-            return ""
-        return None
+def gift_reply(msgs, mine, fresh, text, sender, reel, mentions_only=False):
+    """Подарок — как в рассылке «Подарок к 16 декабря».
+    Ссылку даём тем, кто подписан и отметил нас в сторис (Instagram сам сообщает об отметке —
+    нейросеть для этого не нужна) или прислал скриншот репоста/сторис.
+    None — переписка не о подарке, "" — бот молчит, иначе текст ответа."""
+    said = [x.get("message") or "" for x in mine]
+    if any(GIFT_LINK in t and GIFT_MARK in t for t in said):
+        return None  # уже получили — дальше отвечаем как обычно
+    asked = any(GIFT_MARK in t for t in said) or bool(gift_keys(sender) & reel.participants)
+    request, done = is_gift_request(text), is_gift_done(text)
+    current = [x for x in msgs if x not in mine
+               and (not reel.start or ts(x["created_time"]) >= reel.start)]
     new = {x["id"] for x in fresh}
     try:
-        evidence = {}
-        for x in incoming:
-            d = call("GET", x["id"], {"fields": "story,attachments"})
-            story = d.get("story") or {}
-            if story.get("mention") or (not story.get("reply_to") and list(proof_urls(d))):
-                evidence[x["id"]] = d
-        if not (ready or new.intersection(evidence)):
-            return DM_GIFT_STEPS if request else (DM_GIFT_READY if progress else None)
+        info = {x["id"]: call("GET", x["id"], {"fields": "story,attachments"}) for x in current}
+    except RuntimeError as e:
+        print("   подарок: проверка не удалась, повторим:", str(e)[:150])
+        return ""
+    mentions = {i for i, d in info.items() if (d.get("story") or {}).get("mention")}
+    photos = [] if mentions_only else [
+        i for i, d in info.items() if i not in mentions
+        and not (d.get("story") or {}).get("reply_to") and any(proof_urls(d))]
+    if not asked and not (mentions & new):
+        # Условия ещё не отправляли: на «ПОДАРОК» или «ГОТОВО» присылаем их.
+        return DM_GIFT_STEPS if request or done else None
+    if not (done or mentions & new or new.intersection(photos)
+            or is_gift_progress(text) and not request):
+        return DM_GIFT_STEPS if request else None  # обычный вопрос — отвечаем как всегда
+    try:
         follows = call("GET", sender["id"], {"fields": "is_user_follow_business"})["is_user_follow_business"]
-        if not isinstance(follows, bool):
-            return ""
     except (RuntimeError, KeyError) as e:
         print("   подарок: проверка не удалась, повторим:", str(e)[:150])
         return ""
-    unknown = False
-    for i in list(evidence)[:3]:
-        ok = shot_ok(i, evidence[i])
-        if ok:
-            return DM_GIFT if follows else gift_missing(False, True)
-        unknown |= ok is None
-    if unknown and follows:
-        return "" if NOW - ts(fresh[0]["created_time"]) < timedelta(minutes=15) else DM_GIFT_WAIT
-    if evidence and follows:
-        return DM_GIFT_REVIEW
-    return gift_missing(follows, False)
+    if not isinstance(follows, bool):
+        return ""
+    print(f"   подарок: подписка — {'да' if follows else 'нет'}, сторис — {'да' if mentions else 'нет'}")
+    if follows and mentions:
+        return DM_GIFT
+    story = bool(mentions)
+    for i in photos[:2]:
+        if story:
+            break
+        ok = shot_ok(i, info[i])
+        print("   подарок: скриншот —", {True: "сторис/репост с рилсом", False: "не подходит", None: "не проверен"}[ok])
+        if ok is None and follows:
+            # нейросеть занята — пробуем ещё 15 минут, потом отвечаем, что скриншот получен
+            fresh_enough = NOW - ts(msgs[0]["created_time"]) < timedelta(minutes=15)
+            return "" if fresh_enough else DM_GIFT_WAIT
+        story = bool(ok)
+    return DM_GIFT if follows and story else gift_missing(follows, story)
 
 
 def handle_dms(me, reel):
@@ -521,9 +510,11 @@ def handle_dms(me, reel):
         "limit": 20,
     }).get("data", [])
     print(f"Переписок в директе проверено: {len(convs)}")
-    # Предыдущий запуск мог ответить на «ПОДАРОК» обычным каталогом до переключения.
-    automatic = (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS), gift_message(DM_GIFT_STEPS),
-                 dm_parts(with_warning(PRIVATE_REPLY_CATALOG), single=True)[0])
+    # Ответы прошлой версии бота, после которых участники остались без подарка:
+    # таким перепроверяем отметку в сторис и шлём только ссылку (без повторных напоминаний).
+    stuck = {gift_message(t) for t in (DM_GIFT_COMMENT, DM_GIFT_READY, DM_GIFT_WAIT, DM_GIFT_REVIEW,
+                                       DM_GIFT_STEPS, *(gift_missing(f, s) for f in (True, False)
+                                                        for s in (True, False)))}
     done = 0
     for cv in convs:
         if time.monotonic() - START > DEADLINE:
@@ -531,43 +522,29 @@ def handle_dms(me, reel):
         msgs = cv.get("messages", {}).get("data", [])  # новые — первыми
         if not msgs:
             continue
-        # «ГОТОВО» могло прийти до автоответа на комментарий в этом же проходе.
         author = msgs[0].get("from", {})
-        sent_by_us = author.get("id") == me["id"] or author.get("username") == me["username"]
-        previous = msgs[0].get("message", "")
-        # Повторяем проверку после сбоя, даже если последнее сообщение — наш запрос скриншота.
-        # Без нового сообщения клиента отправляем только подтверждённый подарок.
-        retry = FULL and sent_by_us and previous in (
-            gift_message(gift_missing(True, False)), gift_message(DM_GIFT_WAIT))
-        pending = sent_by_us and previous in automatic
-        if retry:
-            if previous == gift_message(gift_missing(True, False)) and not any(
-                    not (x.get("message") or "").strip() for x in msgs[1:]):
-                continue  # не запрашиваем по кругу сведения о переписке без вложений
-            if any(GIFT_LINK in (m.get("message") or "") and GIFT_MARK in (m.get("message") or "")
-                   for m in msgs):
-                continue
-            msgs = msgs[1:]
-            if not msgs:
-                continue
-        elif pending:
+        recheck = author.get("id") == me["id"] or author.get("username") == me["username"]
+        if recheck:
+            if not (FULL and (msgs[0].get("message") or "") in stuck):
+                continue  # последнее сообщение наше — ждём клиента
             msgs = msgs[1:]
             if not msgs:
                 continue
         last = msgs[0]
         sender = last.get("from", {})
         if sender.get("id") == me["id"] or sender.get("username") == me["username"]:
-            continue  # последнее сообщение наше — ждём клиента
+            continue
         if NOW - ts(last["created_time"]) > DM_WINDOW:
             continue
         mine = [x for x in msgs if x.get("from", {}).get("id") == me["id"]
                 or x.get("from", {}).get("username") == me["username"]]
+        gift_chat = any(GIFT_MARK in (x.get("message") or "") for x in mine) or bool(gift_keys(sender) & reel.participants)
         recent_mine = [x for x in mine if NOW - ts(x["created_time"]) < DM_WINDOW]
-        if recent_mine:
+        if recent_mine and not recheck:
             # Сегодня уже общались. Если последней писала Ильмира сама (без строки-предупреждения
             # бота) — не вмешиваемся. Если писал бот — отвечаем на уточняющий вопрос клиента,
             # но не больше 3 ответов бота за сутки, чтобы не зациклиться.
-            if not is_bot_text(mine[0].get("message", "")) or len(recent_mine) >= (8 if gift_keys(sender) & reel.participants else 3):
+            if not is_bot_text(mine[0].get("message", "")) or len(recent_mine) >= (8 if gift_chat else 3):
                 print(f"   ждёт ответа Ильмиры: @{sender.get('username', sender.get('id'))}: "
                       f"{last.get('message', '')[:60]}")
                 continue
@@ -578,16 +555,13 @@ def handle_dms(me, reel):
                 break
             client_text.append(x.get("message") or "")
         text = "\n".join(reversed(client_text))
-        if pending and (not (gift_keys(sender) & reel.participants)
-                        or not any(is_gift_done(x.get("message")) for x in msgs[:len(client_text)])):
-            continue
         fresh = msgs[:len(client_text)]
-        if retry:
-            fresh = [x for x in msgs if x not in mine and x.get("from", {}).get("id") == sender.get("id")]
-            if not any(is_gift_done(x.get("message")) for x in fresh):
-                continue
-        gift = gift_reply(msgs, mine, fresh, text, sender, reel)
-        if (pending and gift is None) or (retry and gift != DM_GIFT):
+        gift = gift_reply(msgs, mine, fresh, text, sender, reel, mentions_only=recheck)
+        if recheck:
+            if gift == DM_GIFT:
+                send_dm(f"подарок (перепроверка сторис) @{sender.get('username', sender.get('id'))}",
+                        me["page"], {"id": sender["id"]}, gift_message(gift))
+                done += 1
             continue
         if gift is not None:
             if gift:
