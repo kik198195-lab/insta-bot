@@ -23,7 +23,10 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
-from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, GIFT_LINK, GIFT_MARK, gift_missing, is_gift_done, is_gift_post, is_gift_request, COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE, PRIVATE_REPLY_CATALOG, READING_MARK,
+from replies import (DM_GIFT, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GIFT_COMMENT, GIFT_LINK, GIFT_MARK,
+                     gift_missing, has_gift_word, is_gift_done, is_gift_post, is_old_gift_post, is_gift_request,
+                     COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE,
+                     PRIVATE_REPLY_CATALOG, READING_MARK,
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
@@ -202,7 +205,43 @@ def hide(c, user, why):
     send(desc, "POST", c["id"], {"hide": "true"})
 
 
-def handle_comments(me):
+def gift_keys(user):
+    return {(key, str(user[key]).casefold()) for key in ("id", "username") if user.get(key)}
+
+
+class GiftReel:
+    """Запоминаем участников только выбранного рилса между проверками одного запуска."""
+    def __init__(self):
+        self.post_id = self.start = None
+        self.participants = set()
+
+    def select(self, media):
+        matches = [m for m in media if is_gift_post(m.get("caption"))
+                   and (not m.get("permalink") or "/reel/" in m["permalink"])]
+        # При нескольких похожих подписях приоритет у опубликованного рилса.
+        post = max(matches, key=lambda m: ("/DhCi6VQo3Af/" in (m.get("permalink") or ""),
+                                           ts(m["timestamp"])), default=None)
+        if not post:
+            self.post_id = self.start = None
+            self.participants.clear()
+            return
+        changed = self.post_id != post["id"]
+        if changed or FULL:
+            self.participants.clear()
+        self.post_id, self.start = post["id"], ts(post["timestamp"])
+        first = post.get("comments", {})
+        # Учитываем и тех, кому успели ответить раньше, и тех, кто уже написал в директ.
+        comments = all_pages(first) if changed or FULL else first.get("data", [])
+        for c in comments:
+            if not c.get("hidden") and has_gift_word(c.get("text")):
+                self.participants.update(gift_keys(c.get("from") or {}))
+                if c.get("username"):
+                    self.participants.add(("username", c["username"].casefold()))
+        # Уже прочитанные страницы не запрашиваем второй раз.
+        post["comments"] = {"data": comments}
+
+
+def handle_comments(me, reel):
     # Комментарии берём сразу вместе с публикациями (2 запроса на 100 постов вместо 100):
     # старые рилсы часто «выстреливают», и вопросы приходят под ними
     media = get_all(f"{me['id']}/media", {
@@ -210,6 +249,7 @@ def handle_comments(me):
                   "comments.limit(50){id,text,timestamp,username,from,hidden,replies{id,username,timestamp}}",
         "limit": 25,
     }, limit_pages=max(1, -(-POSTS // 25)))[:POSTS]
+    reel.select(media)
     done, dm_sent = 0, set()
     # Кому уже отвечали публично за последние 7 дней (под любой публикацией)
     answered = set()
@@ -219,6 +259,8 @@ def handle_comments(me):
                 if r.get("username") == me["username"] and r.get("timestamp")                         and NOW - ts(r["timestamp"]) <= REPEAT_WINDOW:
                     answered.add((c.get("username") or "").lower())
     for m in media:
+        gift = m["id"] == reel.post_id
+        inactive_gift = not gift and (is_old_gift_post(m.get("caption")) or is_gift_post(m.get("caption")))
         doska = is_doska_post(m.get("caption", ""), m.get("permalink", ""))
         reading = is_reading_post(m.get("permalink", ""), m.get("caption", ""))
         if reading and not is_file_post(m.get("permalink", ""), m.get("caption", "")):
@@ -256,7 +298,11 @@ def handle_comments(me):
                 continue
             if age > MAX_AGE or done >= MAX_REPLIES:
                 continue  # остальным ответим при следующей проверке (через минуту)
-            decision = classify_comment(text, doska, reading, is_gift_post(m.get("caption", "")), site)
+            if inactive_gift and has_gift_word(text):
+                continue  # под старым рилсом больше не выдаём инструкции или каталог за «ПОДАРОК»
+            if gift and hidden and has_gift_word(text):
+                continue
+            decision = classify_comment(text, doska, reading, gift, site)
             if not decision:
                 continue
             public, private = decision
@@ -346,24 +392,38 @@ def replied_story(message_id):
 _shots = {}
 
 
-def shot_ok(message_id, attachments):
-    """Скриншот своей сторис с рилсом? True / False, None — проверить не удалось. Смотрим один раз."""
+def shot_ok(message_id, info):
+    """Для отметки проверяем сам рилс, для скриншота ещё и факт публикации."""
     if message_id in _shots:
         return _shots[message_id]
+    mention = (info.get("story") or {}).get("mention") or {}
+    urls = []
+    if mention.get("link"):
+        urls.append(mention["link"])
+    for a in (info.get("attachments") or {}).get("data", [])[:2]:
+        urls.append((a.get("image_data") or {}).get("url"))
+        if mention:
+            urls.append((a.get("video_data") or {}).get("url"))
+    if mention.get("id") and not any(urls):
+        try:
+            story = call("GET", mention["id"], {"fields": "media_url,thumbnail_url"})
+            urls.extend([story.get("media_url"), story.get("thumbnail_url")])
+        except RuntimeError:
+            pass
     ok = False
-    for a in attachments[:2]:
-        url = (a.get("image_data") or {}).get("url")
-        if not url:
+    for url in dict.fromkeys(urls):
+        if not url or urllib.parse.urlsplit(url).scheme != "https":
             continue
-        verdict = None
-        if ai.enabled():
-            try:
-                with urllib.request.urlopen(url, timeout=60) as r:
-                    mime, data = r.headers.get_content_type(), r.read(STORY_MAX + 1)
-                if len(data) <= STORY_MAX and mime in ("image/jpeg", "image/png", "image/webp"):
-                    verdict = ai.is_gift_story(mime, data)
-            except Exception as e:
-                print("   скриншот не скачался:", type(e).__name__)
+        if not ai.enabled():
+            return None
+        try:
+            with urllib.request.urlopen(url, timeout=15) as r:
+                mime, data = r.headers.get_content_type(), r.read(STORY_MAX + 1)
+        except (OSError, ValueError):
+            continue
+        if len(data) > STORY_MAX or mime not in ("image/jpeg", "image/png", "image/webp", "video/mp4"):
+            continue
+        verdict = ai.is_gift_story(mime, data, mention=bool(mention))
         if verdict:
             ok = True
             break
@@ -374,44 +434,55 @@ def shot_ok(message_id, attachments):
     return ok
 
 
-def gift_reply(msgs, mine, fresh, text, sender_id):
-    """Подарок: None — переписка не о нём, "" — бот молчит, иначе текст ответа.
-    Ссылку даём только тем, кто подписан и отметил нас в сторис."""
-    if any(GIFT_LINK in x.get("message", "") for x in mine):
-        return None  # уже получили
-    if not any(GIFT_MARK in x.get("message", "") for x in mine):
-        return DM_GIFT_STEPS if is_gift_request(text) else None
+def gift_reply(msgs, mine, fresh, text, sender, reel):
+    """None — другой запрос, пустая строка — подождать, иначе текст ответа."""
+    if not reel.start:
+        return None
+    current = [x for x in msgs if ts(x["created_time"]) >= reel.start]
+    incoming = [x for x in current if x not in mine]
+    ready = any(is_gift_done(x.get("message")) for x in fresh)
+    request = is_gift_request(text)
+    if not incoming or not (request or ready or not text.strip() or len(fresh) > 1):
+        return None
+    if any(GIFT_MARK in x.get("message", "") and GIFT_LINK in x.get("message", "") for x in mine):
+        return "" if request or ready else None
+    if not (gift_keys(sender) & reel.participants):
+        # Один «ПОДАРОК» в директе не заменяет комментария под нужным рилсом.
+        return DM_GIFT_COMMENT if request or (ready and (not mine or any(
+            "подарок" in x.get("message", "").lower() for x in mine))) else None
+    if request:
+        return DM_GIFT_STEPS
+    if not any(is_gift_done(x.get("message")) for x in incoming):
+        return "" if not text.strip() else None
+    new = {x["id"] for x in fresh}
     try:
-        info = {x["id"]: call("GET", x["id"], {"fields": "story,attachments"}) for x in msgs if x not in mine}
-        mentions = {i for i, d in info.items() if (d.get("story") or {}).get("mention")}
-        new = [x["id"] for x in fresh]
-        photos = [i for i, d in info.items() if i not in mentions and not (d.get("story") or {}).get("reply_to")
-                  and any(a.get("image_data") for a in (d.get("attachments") or {}).get("data", []))]
-        photo = any(i in new for i in photos)
-        if not (is_gift_done(text) or photo or mentions & set(new)):
-            return None  # обычный вопрос — отвечаем как всегда
-        follows = call("GET", sender_id, {"fields": "is_user_follow_business"})["is_user_follow_business"]
+        evidence = {}
+        for x in incoming:
+            d = call("GET", x["id"], {"fields": "story,attachments"})
+            story = d.get("story") or {}
+            if story.get("mention") or (not story.get("reply_to") and any(
+                    a.get("image_data") for a in (d.get("attachments") or {}).get("data", []))):
+                evidence[x["id"]] = d
+        if not (ready or new.intersection(evidence)):
+            return None
+        follows = call("GET", sender["id"], {"fields": "is_user_follow_business"})["is_user_follow_business"]
+        if not isinstance(follows, bool):
+            return ""
     except (RuntimeError, KeyError) as e:
         print("   подарок: проверка не удалась, повторим:", str(e)[:150])
         return ""
-    print(f"   подарок: подписка — {'да' if follows else 'нет'}, сторис — {'да' if mentions else 'нет'}")
-    if follows and mentions:
-        return DM_GIFT
-    story = bool(mentions)
-    for i in photos[:2]:
-        if story:
-            break
-        ok = shot_ok(i, info[i]["attachments"]["data"])
-        print("   подарок: скриншот —", {True: "сторис с рилсом", False: "не подходит", None: "не проверен"}[ok])
-        if ok is None and follows:
-            # нейросеть занята — пробуем ещё 15 минут, потом отвечаем, что скриншот получен
-            fresh_enough = NOW - ts(msgs[0]["created_time"]) < timedelta(minutes=15)
-            return "" if fresh_enough else DM_GIFT_WAIT
-        story = bool(ok)
-    return DM_GIFT if follows and story else gift_missing(follows, story)
+    unknown = False
+    for i in list(evidence)[:3]:
+        ok = shot_ok(i, evidence[i])
+        if ok:
+            return DM_GIFT if follows else gift_missing(False, True)
+        unknown |= ok is None
+    if unknown and follows:
+        return "" if NOW - ts(fresh[0]["created_time"]) < timedelta(minutes=15) else DM_GIFT_WAIT
+    return gift_missing(follows, False)
 
 
-def handle_dms(me):
+def handle_dms(me, reel):
     convs = call("GET", f"{me['page']}/conversations", {
         "platform": "instagram",
         # меньше данных за раз — иначе Instagram иногда отвечает HTTP 500 «reduce the amount of data»
@@ -426,6 +497,14 @@ def handle_dms(me):
         msgs = cv.get("messages", {}).get("data", [])  # новые — первыми
         if not msgs:
             continue
+        # «ГОТОВО» могло прийти до автоответа на комментарий в этом же проходе.
+        author = msgs[0].get("from", {})
+        pending = (author.get("id") == me["id"] or author.get("username") == me["username"]) and (
+            msgs[0].get("message") in (DM_GIFT_STEPS, with_warning(DM_GIFT_STEPS)))
+        if pending:
+            msgs = msgs[1:]
+            if not msgs:
+                continue
         last = msgs[0]
         sender = last.get("from", {})
         if sender.get("id") == me["id"] or sender.get("username") == me["username"]:
@@ -439,7 +518,7 @@ def handle_dms(me):
             # Сегодня уже общались. Если последней писала Ильмира сама (без строки-предупреждения
             # бота) — не вмешиваемся. Если писал бот — отвечаем на уточняющий вопрос клиента,
             # но не больше 3 ответов бота за сутки, чтобы не зациклиться.
-            if not is_bot_text(mine[0].get("message", "")) or len(recent_mine) >= (8 if any(GIFT_MARK in x.get("message", "") for x in mine) else 3):
+            if not is_bot_text(mine[0].get("message", "")) or len(recent_mine) >= (8 if gift_keys(sender) & reel.participants else 3):
                 print(f"   ждёт ответа Ильмиры: @{sender.get('username', sender.get('id'))}: "
                       f"{last.get('message', '')[:60]}")
                 continue
@@ -450,7 +529,11 @@ def handle_dms(me):
                 break
             client_text.append(x.get("message", ""))
         text = "\n".join(reversed(client_text))
-        gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender["id"])
+        if pending and not any(is_gift_done(x.get("message")) for x in msgs[:len(client_text)]):
+            continue
+        gift = gift_reply(msgs, mine, msgs[:len(client_text)], text, sender, reel)
+        if pending and gift is None:
+            continue
         if gift is not None:
             if gift:
                 send_dm(f"подарок @{sender.get('username', sender.get('id'))} → {gift[:50]}…",
@@ -499,14 +582,14 @@ START = time.monotonic()
 LAST_START = 6.5 * 60  # GitHub обрывает запуск через 8 минут — позже 6,5 минуты не начинаем
 
 
-def one_pass(me, full=False):
+def one_pass(me, reel, full=False):
     global NOW, FULL
     FULL = full
     NOW = datetime.now(timezone.utc)
     errors = 0
     for name, fn in (("Комментарии", handle_comments), ("Директ", handle_dms)):
         try:
-            print(f"{name}: ответов — {fn(me)}")
+            print(f"{name}: ответов — {fn(me, reel)}")
         except RuntimeError as e:
             errors += 1
             print(f"{name}: ошибка — {e}")
@@ -524,13 +607,14 @@ def main():
     print(f"Аккаунт @{me['username']}  {'(пробный режим)' if DRY else ''}"
           f"  нейросеть: {'вкл (' + ai.MODEL + ')' if ai.enabled() else 'выкл'}")
     start = time.monotonic()
-    errors = one_pass(me, full=True)
+    reel = GiftReel()
+    errors = one_pass(me, reel, full=True)
     for n in range(2, PASSES + 1):
         if time.monotonic() - start + GAP > LAST_START:
             break  # не успеем до обрыва — следующую проверку сделает новый запуск
         print(f"--- пауза {GAP // 60} мин, затем проверка №{n} ---", flush=True)
         time.sleep(GAP)
-        errors = one_pass(me)
+        errors = one_pass(me, reel)
     sys.exit(1 if errors == 2 else 0)
 
 

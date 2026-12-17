@@ -84,42 +84,78 @@ print("длина DM_TCH:", len(with_warning(DM_TCH)))
 assert len(with_warning(DM_TCH)) <= 1000 and len(with_warning(DM_TCH_EMAIL)) <= 1000
 print("Техника чтения OK")
 
-# Подарок: ссылка только после подписки и отметки в сторис
+# Новогодняя бесплатная рассылка. Все вызовы Instagram и распознавания подменены.
+from unittest.mock import patch
 import bot
-from replies import DM_GIFT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK, gift_missing
-assert classify_comment("Подарок", gift=True)[1] == DM_GIFT_STEPS and GIFT_LINK not in DM_GIFT_STEPS
+from replies import (DM_GIFT, DM_GIFT_COMMENT, DM_GIFT_STEPS, GIFT_LINK, GIFT_MARK,
+                     gift_missing, is_gift_post, is_gift_done)
+
+cap = ("🎁 БЕСПЛАТНАЯ РАССЫЛКА! 🎁\nПодпишитесь на @dlya.urokov23. Сделайте репост этого рилса "
+       "или поделитесь им в сторис. Напишите в комментариях слово «ПОДАРОК». "
+       "Напишите в Директ «ГОТОВО». Пусть новогоднее волшебство начинается уже с порога "
+       "вашего кабинета! #бесплатнаярассылка #оформлениекабинета #новогоднееоформление #новыйгод2027")
+assert is_gift_post(cap) and is_gift_post("Новогоднее оформление двери кабинета. Напишите «Подарок»!")
+for other in ("Дарю подарок к 16 декабря", "Подарок. Новогодний квиз 2027",
+              "Оформление двери кабинета к 16 декабря. Подарок!", "Новогодняя рассылка"):
+    assert not is_gift_post(other)
+assert classify_comment("🎁 ПОДАРОК!", gift=True)[1] == DM_GIFT_STEPS
+assert is_gift_done("ГОТОВО ❤️") and not is_gift_done("ещё не готово")
+assert not is_gift_done("Подарок") and not is_gift_done("+")
+assert GIFT_LINK in DM_GIFT and GIFT_MARK in DM_GIFT
+assert GIFT_MARK not in DM_GIFT_COMMENT
 for m in (DM_GIFT_STEPS, gift_missing(False, False), gift_missing(True, False), gift_missing(False, True)):
     assert GIFT_MARK in m and GIFT_LINK not in m and len(with_warning(m)) <= 1000
 
 
-def gift_case(text, follows, mention=False, photo=False, ours=DM_GIFT_STEPS, shot=None, age=1):
+def stamp(minutes):
+    return (bot.NOW - bot.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+sender = {"id": "u", "username": "Teacher"}
+reel = bot.GiftReel()
+reel.select([{"id": "reel", "timestamp": stamp(60), "caption": cap,
+              "comments": {"data": [{"text": "ПОДАРОК", "username": "teacher", "replies": {"data": [{"username": "me"}]}},
+                                    {"text": "Спасибо", "from": {"id": "other"}}]}}])
+assert bot.gift_keys(sender) & reel.participants
+assert not bot.gift_keys({"id": "other"}) & reel.participants
+
+
+def gift_case(text="ГОТОВО", follows=True, kind="mention", shot=True, proof_age=5,
+              ours=DM_GIFT_STEPS, age=1, who=sender):
     def fake(method, path, params=None, body=None):
-        if path == "u":
+        assert method == "GET"
+        if path == who["id"]:
             return {"is_user_follow_business": follows} if follows is not None else {}
-        d = {"story": {"mention": {"id": "s"}}} if mention else {}
-        return dict(d, attachments={"data": [{"image_data": {"url": "x"}}]}) if photo else d
-    bot.call = fake
-    bot.shot_ok = lambda i, a: shot
-    c = {"id": "c", "created_time": (bot.NOW - bot.timedelta(minutes=age)).strftime("%Y-%m-%dT%H:%M:%S%z"), "message": text, "from": {"id": "u"}}
-    o = [{"id": "o", "message": with_warning(ours)}] if ours else []
-    return bot.gift_reply([c] + o, o, [c], text, "u")
+        if path != "proof":
+            return {}
+        if kind == "mention":
+            return {"story": {"mention": {"id": "s"}}}
+        return {"attachments": {"data": [{"image_data": {"url": "x"}}]}}
+    c = {"id": "c", "created_time": stamp(age), "message": text, "from": who}
+    o = [{"id": "o", "created_time": stamp(30), "message": with_warning(ours)}] if ours else []
+    proof = [{"id": "proof", "created_time": stamp(proof_age), "from": who}] if kind else []
+    with patch.object(bot, "call", fake), patch.object(bot, "shot_ok", return_value=shot):
+        return bot.gift_reply([c] + proof + o, o, [c] + proof, text, who, reel)
 
 
-assert gift_case("Готово", True, True) == DM_GIFT
-assert gift_case("", True, mention=True) == DM_GIFT  # сама отметка в сторис, без слова «готово»
-assert gift_case("Готово", False, True) == gift_missing(False, True)
-assert gift_case("Готово", True) == gift_missing(True, False)
-assert gift_case("Готово", False) == gift_missing(False, False)
-assert gift_case("", True, photo=True, shot=True) == DM_GIFT
-assert gift_case("", True, photo=True, shot=False) == gift_missing(True, False)
-assert gift_case("", False, photo=True, shot=True) == gift_missing(False, True)
-assert gift_case("", True, photo=True) == "" and gift_case("", True, photo=True, age=20) == bot.DM_GIFT_WAIT
-assert gift_case("Готово", None, True) == ""          # проверка не сработала — ссылку не даём
-assert gift_case("Сколько стоит умная доска?", True, False) is None
-assert gift_case("Готово", True, True, ours=DM_GIFT) is None
-assert gift_case("Подарок", True, ours="") == DM_GIFT_STEPS
-assert gift_case("Готово", True, True, ours="") is None
-print("Подарок OK")
+assert gift_case() == DM_GIFT and gift_case(kind="photo") == DM_GIFT
+assert gift_case(ours="оформление доски к 16 декабря " + GIFT_LINK) == DM_GIFT
+assert gift_case(ours=DM_GIFT) == ""
+assert gift_case(ours="") == DM_GIFT  # комментарий и «готово» до автоответа
+assert gift_case(who={"id": "other"}, ours="") == DM_GIFT_COMMENT
+assert gift_case(text="Подарок", who={"id": "other"}, ours="") == DM_GIFT_COMMENT
+assert gift_case(text="") == ""
+assert gift_case(follows=False) == gift_missing(False, True)
+assert gift_case(follows=None) == ""
+assert gift_case(kind=None) == gift_missing(True, False)
+assert gift_case(follows=False, kind=None) == gift_missing(False, False)
+assert gift_case(proof_age=90) == gift_missing(True, False)
+assert gift_case(shot=False) == gift_missing(True, False)
+assert gift_case(kind="photo", shot=False) == gift_missing(True, False)
+assert gift_case(kind="photo", shot=None) == ""
+assert gift_case(kind="photo", shot=None, age=20) == bot.DM_GIFT_WAIT
+assert gift_case("Сколько стоит умная доска?", kind=None) is None
+print("Новогодняя рассылка OK")
 
 # сайты по подписке
 from replies import DM_INVITE, DM_YOLKA, site_post
