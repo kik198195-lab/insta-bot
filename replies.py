@@ -256,6 +256,7 @@ DM_PRICES = (
     "морфемы, части речи, слоги и ударение, склонение, орфография, «Читай и догоняй!», "
     "«Азбука-пазл», «Оживи свой Казахстан», «Формативное оценивание»\n"
     "• «Числярики» — 1900 ₸ / 420 ₽ / 55 000 сум / 410 сом\n"
+    "• «Формула счёта» (гонка на двоих) — 1990 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
     "• «Умная доска», «Своя игра — конструктор», «Новогодний квиз 2027» — 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n"
     "• «Техника чтения» (онлайн-тренажёр, подписка): 1 месяц — 1000 ₸, 3 месяца — 2500 ₸, 1 год — 5000 ₸\n"
     "• Сайт-конструктор «Видеоприглашения» — 2500 ₸ / 550 ₽ за 1 месяц\n"
@@ -435,6 +436,31 @@ DM_QUIZ = (
 )
 
 
+# ---------- «ФОРМУЛА СЧЁТА» (гонка на двоих, файл, покупают один раз, 1990 ₸; есть и в Telegram-канале) ----------
+# Рилс узнаём по словам «формула счёта» в подписи или по коду рилса (впишите код в RACE_POSTS)
+RACE_POSTS = set()
+_RACE = r"формул\w*\s+сч[её]т|^\W*гонк[аиу]\W*$|(математическ\w*|нов\w*)\s+гонк|гонк\w*\s+на\s+двоих|игр\w*\s+[«\"]?гонк"
+RACE_PRICE = "1 990 ₸ / 440 ₽ / 58 000 сум / 430 сом"
+COMMENT_REPLY_RACE = "Отправила всё про гонку «Формула счёта» вам в директ 📩"
+DM_RACE = (
+    "Здравствуйте! 😊 Рассказываю про игру «Формула счёта» 🏁\n\n"
+    "• Гонка на двоих: решил пример — нитро, ошибся — минус жизнь\n"
+    "• Оба игрока отвечают одновременно на одной доске\n"
+    "• + и − до 10, 20, 50, 100, 1000 (без перехода и с переходом), таблица × и : на 2–10\n"
+    "• 6 машин, 5 трасс, монеты и гараж с улучшениями\n"
+    "• Android, Windows или браузер, работает без интернета\n\n"
+    f"💰 {RACE_PRICE} — покупается один раз\n"
+    "⭐ Игра есть и в моём Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽, доступ до 31.08.2027\n\n"
+    f"Чтобы заказать, напишите «Гонка» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+
+
+def is_race_post(permalink="", caption=""):
+    return any(c in (permalink or "") for c in RACE_POSTS) or \
+        _has(r"формул\w*\s+сч[её]т", (caption or "")[:300])
+
+
 def is_quiz_post(permalink="", caption=""):
     return any(c in (permalink or "") for c in QUIZ_POSTS) or _has(_QUIZ, (caption or "")[:300])
 
@@ -442,6 +468,8 @@ def is_quiz_post(permalink="", caption=""):
 def site_post(permalink="", caption=""):
     """'quiz' / 'invite' / 'yolka' — рилс про квиз или один из сайтов по подписке, иначе None."""
     pl, cap = permalink or "", (caption or "")[:300]
+    if is_race_post(pl, cap):
+        return "race"
     if is_quiz_post(pl, cap):
         return "quiz"
     if any(c in pl for c in YOLKA_POSTS) or _has(_YOLKA, cap):
@@ -454,6 +482,8 @@ def site_post(permalink="", caption=""):
 def site_topic(text):
     """Человек спрашивает про один из сайтов: 'invite' / 'yolka' / None."""
     t = text or ""
+    if _has(_RACE, t):
+        return "race"
     if _has(_QUIZ, t):
         return "quiz"
     if _has(_YOLKA, t):
@@ -685,6 +715,8 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         letters = re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі+?\d]", t)
         if _has(_INTEREST, t) or (letters and not _has(_THANKS, t)):
             topic = site
+    if topic == "race":
+        return COMMENT_REPLY_RACE, DM_RACE
     if topic == "quiz":
         return COMMENT_REPLY_QUIZ, DM_QUIZ
     if topic == "yolka":
@@ -723,7 +755,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):

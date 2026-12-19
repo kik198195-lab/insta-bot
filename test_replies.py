@@ -241,6 +241,19 @@ assert site_post("https://www.instagram.com/reel/Dg5fOx0tYTJ/") == "invite"
 assert "2 500 ₸" in DM_INVITE and "1 500 ₸" in DM_YOLKA
 print("сайты по подписке: ok")
 
+# «Формула счёта» — гонка на двоих
+from replies import DM_RACE
+assert site_post("", "🏁 «Формула счёта» — гонка на двоих") == "race"
+for c in ["+", "Хочу", "Сколько стоит?", "Гонка", "Можно мне?"]:
+    r = classify_comment(c, site="race")
+    assert r[1] is DM_RACE and "₸" not in r[0], c
+for c in ["ГОНКА", "Сколько стоит формула счета?", "Цена гонки на двоих", "хочу игру «Гонка»"]:
+    assert classify_comment(c)[1] is DM_RACE and classify_dm(c, False) is DM_RACE, c
+assert classify_comment("Спасибо 😍", site="race")[1] is None
+assert classify_comment("Счёт", site="race")[1] is not DM_RACE  # «СЧЁТ» — это «Высыхающие примеры»
+assert "1 990 ₸" in DM_RACE and "1990 ₸" in DM_PRICES
+print("гонка: ok")
+
 # «Новогодний квиз 2027»
 from replies import DM_QUIZ, is_quiz_post
 assert site_post("", "🎅 НОВОГОДНИЙ КВИЗ для класса — напишите «КВИЗ»") == "quiz"
@@ -264,6 +277,8 @@ for name in dir(replies):
             assert all(bot._n(p) <= bot.MAX_DM for p in parts), name
             assert bot.WARNING_MARK in parts[-1], name
             assert not single or len(parts) == 1, name
+r = bot.dm_parts(with_warning(DM_RACE), single=True)[0]
+assert replies.CATALOG in r and replies.WHATSAPP in r and "1 990" in r
 q = bot.dm_parts(with_warning(DM_QUIZ), single=True)[0]
 assert replies.CATALOG in q and replies.WHATSAPP in q  # квиз не обрезается, укорачивается только предупреждение
 long = "\n\n".join(f"Абзац {i}: " + "слово " * 60 for i in range(12))
