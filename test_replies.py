@@ -247,11 +247,14 @@ assert site_post("", "🏁 «Формула счёта» — гонка на д�
 for c in ["+", "Хочу", "Сколько стоит?", "Гонка", "Можно мне?"]:
     r = classify_comment(c, site="race")
     assert r[1] is DM_RACE and "₸" not in r[0], c
-for c in ["ГОНКА", "Сколько стоит формула счета?", "Цена гонки на двоих", "хочу игру «Гонка»"]:
+for c in ["ГОНКА", "Сколько стоит формула счета?", "Цена гонки на двоих", "хочу игру «Гонка»",
+          "Сколько стоит гонка", "Хочу гонку", "гонки цена?", "Игра с машинами цена", "Здравствуйте!\nСколько стоит гонка?"]:
     assert classify_comment(c)[1] is DM_RACE and classify_dm(c, False) is DM_RACE, c
 assert classify_comment("Спасибо 😍", site="race")[1] is None
 assert classify_comment("Счёт", site="race")[1] is not DM_RACE  # «СЧЁТ» — это «Высыхающие примеры»
 assert "1 990 ₸" in DM_RACE and "1990 ₸" in DM_PRICES
+for c in ["слоговые гонки цена", "Гонки (усовершенствованная) сколько стоит"]:
+    assert classify_dm(c, False) is not DM_RACE, c
 print("гонка: ok")
 
 # «Новогодний квиз 2027»
