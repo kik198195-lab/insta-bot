@@ -257,6 +257,23 @@ for c in ["слоговые гонки цена", "Гонки (усоверше�
     assert classify_dm(c, False) is not DM_RACE, c
 print("гонка: ok")
 
+# «Зима в Простоквашино» и «Снегири на ветке»
+from replies import DM_PROSTO, DM_SNEG
+assert site_post("", "❄️ «Зима в Простоквашино» — правописание") == "prosto"
+assert site_post("", "🐦 «Снегири на ветке» — однородные члены") == "sneg"
+for site, dm, words in [("prosto", DM_PROSTO, ["ПРОСТОКВАШИНО", "Сколько стоит Простоквашино?", "хочу игру зима в простоквашино", "Простоквашино цена"]),
+                        ("sneg", DM_SNEG, ["СНЕГИРИ", "снегири цена", "Сколько стоит игра про снегирей?", "однородные члены предложения есть?"])]:
+    for c in ["+", "Хочу", "Сколько стоит?", "Можно мне?"]:
+        r = classify_comment(c, site=site)
+        assert r[1] is dm and "₸" not in r[0], c
+    for c in words:
+        assert classify_comment(c)[1] is dm and classify_dm(c, False) is dm, c
+    assert classify_comment("Спасибо 😍", site=site)[1] is None
+    assert "2 500 ₸" in dm
+for c in ["Члены предложения цена", "игра про снеговика", "Зимняя копилка"]:
+    assert classify_dm(c, False) not in (DM_PROSTO, DM_SNEG), c
+print("Простоквашино и снегири: ok")
+
 # «Новогодний квиз 2027»
 from replies import DM_QUIZ, is_quiz_post
 assert site_post("", "🎅 НОВОГОДНИЙ КВИЗ для класса — напишите «КВИЗ»") == "quiz"
@@ -280,6 +297,9 @@ for name in dir(replies):
             assert all(bot._n(p) <= bot.MAX_DM for p in parts), name
             assert bot.WARNING_MARK in parts[-1], name
             assert not single or len(parts) == 1, name
+for dm in (DM_PROSTO, DM_SNEG):
+    r = bot.dm_parts(with_warning(dm), single=True)[0]
+    assert replies.CATALOG in r and replies.WHATSAPP in r and "2 500" in r
 r = bot.dm_parts(with_warning(DM_RACE), single=True)[0]
 assert replies.CATALOG in r and replies.WHATSAPP in r and "1 990" in r
 q = bot.dm_parts(with_warning(DM_QUIZ), single=True)[0]

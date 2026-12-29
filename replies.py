@@ -257,6 +257,7 @@ DM_PRICES = (
     "«Азбука-пазл», «Оживи свой Казахстан», «Формативное оценивание»\n"
     "• «Числярики» — 1900 ₸ / 420 ₽ / 55 000 сум / 410 сом\n"
     "• «Формула счёта» (гонка на двоих) — 1990 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
+    "• «Зима в Простоквашино» (правописание), «Снегири на ветке» (однородные члены) — 2500 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
     "• «Умная доска», «Своя игра — конструктор», «Новогодний квиз 2027» — 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n"
     "• «Техника чтения» (онлайн-тренажёр, подписка): 1 месяц — 1000 ₸, 3 месяца — 2500 ₸, 1 год — 5000 ₸\n"
     "• Сайт-конструктор «Видеоприглашения» — 2500 ₸ / 550 ₽ за 1 месяц\n"
@@ -459,6 +460,46 @@ DM_RACE = (
 )
 
 
+# ---------- «ЗИМА В ПРОСТОКВАШИНО» и «СНЕГИРИ НА ВЕТКЕ» (файлы, покупают один раз, 2500 ₸; есть и в Telegram-канале) ----------
+# Рилсы узнаём по названию в подписи или по коду рилса (впишите код в PROSTO_POSTS / SNEG_POSTS)
+PROSTO_POSTS = set()
+SNEG_POSTS = set()
+_PROSTO = r"простокваш|prostokvash|матроскин"
+_SNEG = r"снегир|snegir|однородн"
+WINTER_PRICE = "2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом"
+COMMENT_REPLY_PROSTO = "Отправила всё про игру «Зима в Простоквашино» вам в директ 📩"
+COMMENT_REPLY_SNEG = "Отправила всё про игру «Снегири на ветке» вам в директ 📩"
+DM_PROSTO = (
+    "Здравствуйте! 😊 Рассказываю про игру «Зима в Простоквашино» ❄️\n\n"
+    "• Правописание, 1–4 класс\n"
+    "• Герои написали 9 писем с ошибками: исправили письмо — в домике загорелся свет\n"
+    "• Жи-ши, безударные гласные, парные и непроизносимые согласные, Ъ и Ь, заглавная буква, "
+    "приставки и предлоги, словарные слова\n"
+    "• Два уровня: найти ошибки самим или вставить букву\n"
+    "• Проверочные слова: можно вдвоём у доски\n"
+    "• Можно добавить своё письмо и слова\n"
+    "• Работает без интернета\n\n"
+    f"💰 {WINTER_PRICE} — покупается один раз\n"
+    "⭐ Есть и в Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽\n\n"
+    f"Чтобы заказать, напишите «Простоквашино» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+DM_SNEG = (
+    "Здравствуйте! 😊 Рассказываю про игру «Снегири на ветке» 🐦\n\n"
+    "• Однородные члены предложения, 3–4 класс\n"
+    "• Нашёл однородные члены — на ветку прилетели снегири\n"
+    "• Полный разбор: найти, определить член предложения, поставить запятые, увидеть схему. Или только запятые\n"
+    "• 24 предложения, 3 уровня и общая проверка\n"
+    "• Один, весь класс или две команды со счётом\n"
+    "• Можно добавить свои предложения\n"
+    "• Работает без интернета\n\n"
+    f"💰 {WINTER_PRICE} — покупается один раз\n"
+    "⭐ Есть и в Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽\n\n"
+    f"Чтобы заказать, напишите «Снегири» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+
+
 def is_race_post(permalink="", caption=""):
     return any(c in (permalink or "") for c in RACE_POSTS) or \
         _has(r"формул\w*\s+сч[её]т", (caption or "")[:300])
@@ -471,6 +512,10 @@ def is_quiz_post(permalink="", caption=""):
 def site_post(permalink="", caption=""):
     """'quiz' / 'invite' / 'yolka' — рилс про квиз или один из сайтов по подписке, иначе None."""
     pl, cap = permalink or "", (caption or "")[:300]
+    if any(c in pl for c in PROSTO_POSTS) or _has(_PROSTO, cap):
+        return "prosto"
+    if any(c in pl for c in SNEG_POSTS) or _has(_SNEG, cap):
+        return "sneg"
     if is_race_post(pl, cap):
         return "race"
     if is_quiz_post(pl, cap):
@@ -485,6 +530,10 @@ def site_post(permalink="", caption=""):
 def site_topic(text):
     """Человек спрашивает про один из сайтов: 'invite' / 'yolka' / None."""
     t = text or ""
+    if _has(_PROSTO, t):
+        return "prosto"
+    if _has(_SNEG, t):
+        return "sneg"
     if _has(_RACE, t):
         return "race"
     if _has(_QUIZ, t):
@@ -718,6 +767,10 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         letters = re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі+?\d]", t)
         if _has(_INTEREST, t) or (letters and not _has(_THANKS, t)):
             topic = site
+    if topic == "prosto":
+        return COMMENT_REPLY_PROSTO, DM_PROSTO
+    if topic == "sneg":
+        return COMMENT_REPLY_SNEG, DM_SNEG
     if topic == "race":
         return COMMENT_REPLY_RACE, DM_RACE
     if topic == "quiz":
@@ -758,7 +811,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):
