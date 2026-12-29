@@ -462,7 +462,7 @@ DM_RACE = (
 
 # ---------- «ЗИМА В ПРОСТОКВАШИНО» и «СНЕГИРИ НА ВЕТКЕ» (файлы, покупают один раз, 2500 ₸; есть и в Telegram-канале) ----------
 # Рилсы узнаём по названию в подписи или по коду рилса (впишите код в PROSTO_POSTS / SNEG_POSTS)
-PROSTO_POSTS = set()
+PROSTO_POSTS = {"DhiTFzoI6Di"}
 SNEG_POSTS = set()
 _PROSTO = r"простокваш|prostokvash|матроскин"
 _SNEG = r"снегир|snegir|однородн"
