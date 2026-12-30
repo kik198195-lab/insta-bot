@@ -53,7 +53,7 @@ assert run(dry=True) == (None, [])
 for f in glob.glob(os.path.join(publish.HERE, "posts", "*.json")):
     p = publish.load(os.path.basename(f)[:-5])
     assert len(p["caption"]) <= 2200 and p["caption"].count("#") <= 30 and "₸" not in p["caption"] and "₽" not in p["caption"], f
-    assert p["video"].startswith("https://") and p["cover"].startswith("https://"), f
+    assert all(p[k].startswith("https://kik198195-lab.github.io/katalog-igr/video/") for k in ("video", "cover")), f  # ссылки на игры сюда класть нельзя
 for bad in ("", "../x", "a/b"):
     try:
         publish.load(bad); raise AssertionError(bad)
