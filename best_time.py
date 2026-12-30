@@ -2,8 +2,9 @@
 """Когда лучше выкладывать рилсы. Ничего не отправляет.
 Запуск на GitHub: Run workflow → mode: time
 
-Журнал запуска открыт для всех, поэтому печатаем только сводку: без имён, подписей, ссылок и числа просмотров.
-Сила рилса = его просмотры / обычные просмотры соседних рилсов (так рост аккаунта не мешает сравнению). 1.0 — как обычно.
+Журнал запуска открыт для всех, поэтому печатаем только сводку: без имён, подписей и ссылок.
+Просмотры ключу бота недоступны (нет права instagram_manage_insights), поэтому считаем по лайкам и комментариям.
+Сила рилса = его лайки / обычные лайки соседних рилсов (так рост аккаунта не мешает сравнению). 1.0 — как обычно.
 """
 from collections import defaultdict
 from datetime import timedelta
@@ -13,12 +14,12 @@ import bot
 
 ZONE = timedelta(hours=5)  # Казахстан
 DAYS = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
-YOUNG = timedelta(days=3)  # свежие рилсы ещё набирают просмотры
+YOUNG = timedelta(days=3)  # свежие рилсы ещё набирают лайки
 NEAR = 8                   # с каким числом соседей с каждой стороны сравниваем
 
 
 def power(reels):
-    """[(время UTC, просмотры)] от старых к новым → [(время, сила)]"""
+    """[(время UTC, лайки)] от старых к новым → [(время, сила)]"""
     out = []
     for i, (t, v) in enumerate(reels):
         around = [x for _, x in reels[max(0, i - NEAR):i] + reels[i + 1:i + 1 + NEAR]]
@@ -36,7 +37,7 @@ def table(title, rows, order):
 
 
 def report(reels, posted):
-    """reels — рилсы старше трёх дней с просмотрами; posted — время всех публикаций (для паузы между ними)"""
+    """reels — рилсы старше трёх дней с числом лайков или комментариев; posted — время всех публикаций (для паузы между ними)"""
     rated = power(reels)
     print("Рилсов в расчёте:", len(rated), "| с", reels[0][0].date() if reels else "—", "по", reels[-1][0].date() if reels else "—")
     hour, day, gap = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -56,42 +57,13 @@ def report(reels, posted):
     table("Через сколько вышел следующий рилс", {k[1]: v for k, v in gap.items() if k[0] == "после"}, gaps)
 
 
-def online(ig):
-    """Когда подписчики в сети: доля от самого людного часа."""
-    try:
-        data = bot.call("GET", f"{ig}/insights", {"metric": "online_followers", "period": "lifetime"}).get("data", [])
-    except RuntimeError as e:
-        return print("\nКогда подписчики в сети: Instagram не отдал", str(e)[-160:])
-    hours = defaultdict(list)
-    for v in (data[0].get("values", []) if data else []):
-        start = bot.ts(v["end_time"])  # конец суток отсчёта = начало следующих: из него узнаём сдвиг часов
-        for h, n in (v.get("value") or {}).items():
-            hours[(start + ZONE + timedelta(hours=int(h))).hour].append(n)
-    if not hours:
-        return print("\nКогда подписчики в сети: данных нет")
-    top = max(median(x) for x in hours.values()) or 1
-    print("\nПодписчики в сети (Казахстан, доля от пика):")
-    for h in sorted(hours):
-        print(f"  {h:02} ч {median(hours[h]) / top:>5.0%}")
-
-
 def main():
     ig = bot.call("GET", "me", {"fields": "id,instagram_business_account{id}"})["instagram_business_account"]["id"]
-    media = bot.get_all(f"{ig}/media", {"fields": "id,timestamp,media_product_type", "limit": 50}, limit_pages=3)
-    reels = sorted((bot.ts(m["timestamp"]), m["id"]) for m in media if m.get("media_product_type") == "REELS")
-    seen, lost = [], 0
-    for t, i in reels:
-        if bot.NOW - t < YOUNG:
-            continue
-        try:
-            d = bot.call("GET", f"{i}/insights", {"metric": "views"}).get("data", [])
-            seen.append((t, d[0]["values"][0]["value"]))
-        except (RuntimeError, LookupError):
-            lost += 1
-    if lost:
-        print("без статистики:", lost)
-    report(seen, [t for t, _ in reels])
-    online(ig)
+    media = bot.get_all(f"{ig}/media", {"fields": "id,timestamp,media_product_type,like_count,comments_count", "limit": 50}, limit_pages=4)
+    reels = sorted(((bot.ts(m["timestamp"]), m) for m in media if m.get("media_product_type") == "REELS"), key=lambda x: x[0])
+    for title, field in (("ПО ЛАЙКАМ", "like_count"), ("ПО КОММЕНТАРИЯМ", "comments_count")):
+        print(f"\n===== {title} =====")
+        report([(t, m[field]) for t, m in reels if bot.NOW - t >= YOUNG and m.get(field) is not None], [t for t, _ in reels])
 
 
 if __name__ == "__main__":
