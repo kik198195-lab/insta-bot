@@ -6,10 +6,13 @@ on:
   workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
     inputs:
       mode:
-        description: "bot — обычная работа, test-ai — проверить нейросеть, check — поиск конкурента (ничего не отправляют)"
+        description: "bot — обычная работа, test-ai — проверить нейросеть, check — поиск конкурента (ничего не отправляют), publish — выложить рилс"
         type: choice
-        options: [bot, test-ai, check, diag, stats]
+        options: [bot, test-ai, check, diag, stats, publish]
         default: bot
+      post:
+        description: "для publish: имя файла из папки posts (без .json)"
+        default: ""
 
 concurrency:
   group: insta-bot-${{ inputs.mode || 'bot' }}   # проверки (test-ai, diag) не мешают боту
@@ -31,11 +34,13 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           AI_ON: ${{ vars.AI_ON }}
+          POST: ${{ inputs.post }}
         run: |
           case "${{ inputs.mode }}" in
             test-ai) python test_ai.py ;;
             check) python check.py ;;
             diag) python diag.py ;;
             stats) python stats.py ;;
+            publish) python publish.py ;;
             *) python bot.py ;;
           esac
