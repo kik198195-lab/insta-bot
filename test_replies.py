@@ -274,6 +274,19 @@ for c in ["Члены предложения цена", "игра про сне�
     assert classify_dm(c, False) not in (DM_PROSTO, DM_SNEG), c
 print("Простоквашино и снегири: ok")
 
+# «Звуковой экспресс» и «Фонетика: разбери слово» — две разные игры
+from replies import DM_EXPRESS, DM_ZVUK
+assert site_post("https://www.instagram.com/reel/DhinjIAotcu/", "Фонетический разбор превращается в поезд") == "express"
+assert site_post("", "🚂 «Звуковой экспресс» — фонетический разбор") == "express" and site_post("", "Снежный экспресс") is None
+for c in ["+", "Хочу", "Сколько стоит?", "Можно мне?"]:
+    r = classify_comment(c, site="express")
+    assert r[1] is DM_EXPRESS and "₸" not in r[0], c
+for c in ["Звуковой экспресс", "хочу звуковой экспресс", "Сколько стоит Звуковой экспресс?"]:
+    assert classify_comment(c)[1] is DM_EXPRESS and classify_dm(c, False) is DM_EXPRESS, c
+assert classify_comment("Спасибо 😍", site="express")[1] is None
+assert classify_dm("фонетика", False) is DM_ZVUK and "2 490 ₸" in DM_EXPRESS
+print("Звуковой экспресс: ok")
+
 # «Новогодний квиз 2027»
 from replies import DM_QUIZ, is_quiz_post
 assert site_post("", "🎅 НОВОГОДНИЙ КВИЗ для класса — напишите «КВИЗ»") == "quiz"

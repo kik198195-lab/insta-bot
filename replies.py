@@ -464,8 +464,10 @@ DM_RACE = (
 # Рилсы узнаём по названию в подписи или по коду рилса (впишите код в PROSTO_POSTS / SNEG_POSTS)
 PROSTO_POSTS = {"DhiTFzoI6Di"}
 SNEG_POSTS = set()
+EXPRESS_POSTS = {"DhinjIAotcu"}  # «Звуковой экспресс» — отдельная игра, не «Фонетика: разбери слово»
 _PROSTO = r"простокваш|prostokvash|матроскин"
 _SNEG = r"сн[еи]г[еи]р|snegir|однородн"
+_EXPRESS = r"звуков\w*\s+экспрес"
 WINTER_PRICE = "2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом"
 COMMENT_REPLY_PROSTO = "Отправила всё про игру «Зима в Простоквашино» вам в директ 📩"
 COMMENT_REPLY_SNEG = "Отправила всё про игру «Снегири на ветке» вам в директ 📩"
@@ -516,6 +518,8 @@ def site_post(permalink="", caption=""):
         return "prosto"
     if any(c in pl for c in SNEG_POSTS) or _has(_SNEG, cap):
         return "sneg"
+    if any(c in pl for c in EXPRESS_POSTS) or _has(_EXPRESS, cap):
+        return "express"
     if is_race_post(pl, cap):
         return "race"
     if is_quiz_post(pl, cap):
@@ -534,6 +538,8 @@ def site_topic(text):
         return "prosto"
     if _has(_SNEG, t):
         return "sneg"
+    if _has(_EXPRESS, t):
+        return "express"
     if _has(_RACE, t):
         return "race"
     if _has(_QUIZ, t):
@@ -564,13 +570,26 @@ DM_DRY = (
     f"Чтобы заказать, напишите «Счёт» сюда или в WhatsApp: {WHATSAPP}\n"
     f"📚 Каталог всех игр: {CATALOG}"
 )
+COMMENT_REPLY_EXPRESS = "Отправила всё про игру «Звуковой экспресс» вам в директ 📩"
+DM_EXPRESS = (
+    "Здравствуйте! 😊 Рассказываю про игру «Звуковой экспресс» 🚂\n\n"
+    "• Фонетический разбор слова в 3D, 3–4 класс\n"
+    "• Каждый верный звук становится вагоном: красный — гласный, синий — твёрдый, зелёный — мягкий\n"
+    "• Разобрал всё слово — поезд едет через зимний мост\n"
+    "• 30 готовых слов и свои, один или два игрока, проверяет игра или учитель\n\n"
+    "💰 2 490 ₸ / 550 ₽ / 73 000 сум / 540 сом — покупается один раз\n"
+    "⭐ Игра есть и в моём Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽, доступ до 31.08.2027\n\n"
+    f"Чтобы заказать, напишите «Звуковой экспресс» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
 COMMENT_REPLY_ZVUK = "Отправила всё про фонетический тренажёр вам в директ 📩"
 DM_ZVUK = (
     "Здравствуйте! 😊 Рассказываю про тренажёр «Фонетика: разбери слово» 🔤\n\n"
     "• Фонетический (звуко-буквенный) разбор на интерактивной доске, 2–4 класс\n"
     "• Ребёнок делит слово на слоги, ставит ударение и даёт характеристику каждому звуку: "
     "гласный/согласный, твёрдый/мягкий, звонкий/глухой, парный/непарный\n"
-    "• Тренажёр сам проверяет ответы и считает баллы\n\n"
+    "• Тренажёр сам проверяет ответы и считает баллы\n"
+    "🚂 Есть и отдельная 3D-игра с поездом — «Звуковой экспресс», цена такая же\n\n"
     "💰 2 490 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
     "⭐ Тренажёр есть и в моём Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽, доступ до 31.08.2027\n\n"
     f"Чтобы заказать, напишите «Звук» сюда или в WhatsApp: {WHATSAPP}\n"
@@ -771,6 +790,8 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         return COMMENT_REPLY_PROSTO, DM_PROSTO
     if topic == "sneg":
         return COMMENT_REPLY_SNEG, DM_SNEG
+    if topic == "express":
+        return COMMENT_REPLY_EXPRESS, DM_EXPRESS
     if topic == "race":
         return COMMENT_REPLY_RACE, DM_RACE
     if topic == "quiz":
@@ -811,7 +832,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):
