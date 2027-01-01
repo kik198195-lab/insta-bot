@@ -287,6 +287,77 @@ assert classify_comment("Спасибо 😍", site="express")[1] is None
 assert classify_dm("фонетика", False) is DM_ZVUK and "2 490 ₸" in DM_EXPRESS
 print("Звуковой экспресс: ok")
 
+# «Строение цветка»: рассказываем и про рабочий лист
+from replies import DM_CVETOK
+assert site_post("", "Цветок, который сам рассказывает о себе 🌸\n\nРебёнок нажимает на лепесток") == "cvetok"
+assert site_post("", "Строение цветка: дети разбирают его сами 🌸") == "cvetok" and site_post("", "Красивый цветок к 8 марта") is None
+for c in ["+", "Хочу", "Сколько стоит?", "Можно мне?"]:
+    r = classify_comment(c, site="cvetok")
+    assert r[1] is DM_CVETOK and "₸" not in r[0], c
+for c in ["ЦВЕТОК", "цветок 🌸", "Сколько стоит строение цветка?", "есть про опыление?"]:
+    assert classify_comment(c)[1] is DM_CVETOK and classify_dm(c, False) is DM_CVETOK, c
+assert classify_comment("Спасибо 😍", site="cvetok")[1] is None
+for c in ["Какие цвета у корон?", "короны 5 цветов", "цветная печать"]:
+    assert classify_dm(c, False) is not DM_CVETOK, c
+r = bot.dm_parts(with_warning(DM_CVETOK), single=True)[0]
+assert all(x in r for x in ("рабочий лист", "2 500 ₸", "katalog-igr", "wa.me")), r
+print("Строение цветка: ok")
+
+# «+» в директе: купленная игра, ссылка и рабочий лист вместе
+import contextlib, io
+import delivery
+ME, CL = {"id": "me", "username": "me"}, {"id": "client", "username": "client"}
+SITE = "https://user.github.io/sekret/"
+
+
+def plus(*talk, files=("чек",), site=SITE, hours=0, again=False):
+    """talk — (кто, текст) от старых к новым; «чек» — картинка без текста. → (что отправили, журнал)"""
+    n = len(talk)
+    th = [{"id": f"{t}{i}", "from": who, "message": "" if t in ("чек", "отметка") else t,
+           "created_time": (bot.NOW - bot.timedelta(hours=hours, minutes=n - i)).strftime("%Y-%m-%dT%H:%M:%S+0000")}
+          for i, (who, t) in enumerate(talk)][::-1]
+
+    def fake(method, path, params=None, body=None):
+        assert method == "GET", path
+        if path == "page/conversations":
+            return {"data": [{"messages": {"data": th}}]}
+        pic = {"attachments": {"data": [{"image_data": {"url": "https://example.invalid/x"}}]}}
+        return pic if path.startswith("чек") else pic | {"story": {"mention": {"id": "s"}}} if path.startswith("отметка") else {}
+    if not again:
+        bot._plus_done.clear()
+    out = io.StringIO()
+    with patch.object(bot, "call", fake), patch.object(bot, "send_dm", return_value=True) as send, \
+            patch.object(delivery, "SITE", site), contextlib.redirect_stdout(out):
+        bot.handle_dms({"id": "me", "username": "me", "page": "page"}, reel)
+    assert "github.io" not in out.getvalue(), "адрес попал в открытый журнал"
+    return [c.args for c in send.call_args_list], out.getvalue()
+
+
+sent, _ = plus((CL, "ЦВЕТОК"), (ME, "Реквизиты: …"), (CL, "чек"), (ME, "+"))
+assert len(sent) == 1 and sent[0][2] == {"id": "client"}, sent
+text = sent[0][3]
+assert text.startswith(delivery.DELIVERED) and f"{SITE}stroenie-cvetka/\n" in text and f"{SITE}stroenie-cvetka/komplekt.html" in text
+assert "рабочий лист" in text and bot.WARNING_MARK in text and bot.dm_parts(text) == [text]
+assert plus((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), again=True)[0], "другое «+» — новая команда"
+assert not plus((CL, "ЦВЕТОК"), (ME, "Реквизиты: …"), (CL, "чек"), (ME, "+"), again=True)[0], "одно «+» — одна отправка за запуск"
+assert plus((CL, "Хочу"), (ME, with_warning(DM_CVETOK)), (CL, "чек"), (ME, "+"))[0]           # о какой игре речь, видно из ответа бота
+assert plus((CL, "чек"), (ME, "+ Строение цветка"))[0] and plus((CL, "здравствуйте"), (ME, "+цветок"))[0]
+assert plus((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), (CL, "жду"))[0]                             # клиент успел написать ещё
+ours = lambda *t, **k: [a[3] for a in plus(*t, **k)[0] if a[3].startswith(delivery.DELIVERED)]
+for talk in [((CL, "ЦВЕТОК"), (ME, "+")), ((CL, "ЦВЕТОК"), (CL, "отметка"), (ME, "+")),              # чека нет
+             ((CL, "ЦВЕТОК"), (CL, "а квиз сколько стоит?"), (CL, "чек"), (ME, "+")),               # две игры — не угадываем
+             ((CL, "ЦВЕТОК"), (CL, "счёт"), (CL, "чек"), (ME, "+")), ((CL, "привет"), (CL, "чек"), (ME, "+")),
+             ((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+7 776 785 05 25")), ((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+ да, конечно")),
+             ((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), (ME, text)),                                      # уже отправлено
+             ((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), (ME, text), (CL, "спасибо"), (ME, "+")),         # «+» после отправки, нового чека нет
+             ((CL, "ЦВЕТОК"), (CL, "чек"), (CL, "+"))]:                                                 # «+» написал клиент
+    assert not ours(*talk), talk
+assert not ours((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), hours=30)                                  # сутки прошли
+res = plus((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), site="")
+assert not res[0] and "GAMES_SITE" in res[1]
+bot._plus_done.clear()
+print("«+» в директе: ok")
+
 # «Новогодний квиз 2027»
 from replies import DM_QUIZ, is_quiz_post
 assert site_post("", "🎅 НОВОГОДНИЙ КВИЗ для класса — напишите «КВИЗ»") == "quiz"

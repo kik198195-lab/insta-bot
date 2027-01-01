@@ -24,6 +24,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
+import delivery
 from replies import (DM_GIFT, DM_GIFT_REVIEW, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GIFT_COMMENT, GIFT_LINK, GIFT_MARK,
                      DM_GIFT_READY, gift_message, is_gift_progress, gift_missing, has_gift_word, is_gift_done, is_gift_post, is_old_gift_post, is_gift_request,
                      COMMENT_REPLY_NO_DM, COMPETITORS, DM_BUKVAR, DM_DOSKA, DM_READING, HIDE_MODE,
@@ -31,7 +32,7 @@ from replies import (DM_GIFT, DM_GIFT_REVIEW, DM_GIFT_STEPS, DM_GIFT_WAIT, DM_GI
                      classify_comment, classify_dm, foreign_contact, is_buyer, is_doska_post, is_no_whatsapp, vary,
                      mentions_dm, needs_ai, with_warning,
                      DM_TCH, DM_TCH_EMAIL, TCH_MARK, is_file_post, tch_term,
-                     DM_INVITE, DM_YOLKA, DM_QUIZ, DM_RACE, DM_PROSTO, DM_SNEG, DM_EXPRESS, DM_DRY, DM_ZVUK, DM_COURSE, COMMENT_SIGN, site_post,
+                     DM_INVITE, DM_YOLKA, DM_QUIZ, DM_RACE, DM_PROSTO, DM_SNEG, DM_EXPRESS, DM_CVETOK, DM_DRY, DM_ZVUK, DM_COURSE, COMMENT_SIGN, site_post,
                      is_reading, is_reading_post, reading_choice, reading_specific,
                      wants)
 
@@ -319,14 +320,15 @@ def handle_comments(me, reel):
                          "[под рилсом про игру «Формула счёта»] " if private is DM_RACE else
                          "[под рилсом про игру «Зима в Простоквашино»] " if private is DM_PROSTO else
                          "[под рилсом про игру «Снегири на ветке»] " if private is DM_SNEG else
-                         "[под рилсом про игру «Звуковой экспресс»] " if private is DM_EXPRESS else "")
+                         "[под рилсом про игру «Звуковой экспресс»] " if private is DM_EXPRESS else
+                         "[под рилсом про игру «Строение цветка»] " if private is DM_CVETOK else "")
                 r = ai.comment_reply(about + text)
                 if r is None:
                     print(f"   пропуск (нейросеть: спам) @{user}: {text[:60]}")
                     continue
                 if r:
                     public = r
-                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_QUIZ, DM_RACE, DM_PROSTO, DM_SNEG, DM_EXPRESS, DM_DRY, DM_ZVUK, DM_COURSE, DM_GIFT_STEPS):
+                    if private in (DM_DOSKA, DM_BUKVAR, DM_READING, DM_TCH, DM_INVITE, DM_YOLKA, DM_QUIZ, DM_RACE, DM_PROSTO, DM_SNEG, DM_EXPRESS, DM_CVETOK, DM_DRY, DM_ZVUK, DM_COURSE, DM_GIFT_STEPS):
                         pass  # под постом про доску в директ всегда уходит описание доски с ценой
                     else:
                         p = ai.dm_reply(text)
@@ -525,6 +527,47 @@ def gift_reply(msgs, mine, fresh, text, sender, reel, mentions_only=False):
     return DM_GIFT if follows and story else gift_missing(follows, story)
 
 
+_plus_done = set()  # «+», которые в этом запуске уже разобрали
+
+
+def is_receipt(message_id):
+    """Клиент прислал картинку или файл — похоже на чек. Отметка в сторис — не чек."""
+    try:
+        info = call("GET", message_id, {"fields": "story,attachments"})
+    except RuntimeError as e:
+        print("   «+»: вложение не проверено:", str(e)[:120])
+        return False
+    files = info.get("attachments") or {}
+    files = files.get("data") or [] if isinstance(files, dict) else files
+    return not info.get("story") and (any(proof_urls(info)) or any(a.get("file_url") for a in files))
+
+
+def deliver(me, msgs, mine):
+    """Ваше «+» в переписке с клиентом: отправить купленную игру. True — отправили."""
+    plus = mine[0]
+    if plus["id"] in _plus_done or not delivery.is_command(plus.get("message")):
+        return False
+    _plus_done.add(plus["id"])
+    client, said = [], []  # сообщения клиента и наши — после прошлой отправки
+    for x in msgs:
+        if x in mine and (x.get("message") or "").startswith(delivery.DELIVERED):
+            break
+        (said if x in mine else client).append(x)
+    if not client or NOW - ts(client[0]["created_time"]) > DM_WINDOW:
+        print("   «+»: не отправлено — клиент писал больше суток назад, Instagram уже не разрешает ответ")
+        return False
+    game, why = delivery.plan(plus["message"], [x.get("message") or "" for x in client],
+                              lambda: any(is_receipt(x["id"]) for x in client if not (x.get("message") or "").strip()),
+                              [x.get("message") or "" for x in said])
+    if not game:
+        print("   «+»: не отправлено —", why)
+        return False
+    if not delivery.SITE:
+        print("   «+»: не отправлено — нет секрета GAMES_SITE")
+        return False
+    return send_dm("купленная игра по «+»", me["page"], {"id": client[0]["from"]["id"]}, delivery.message(game))
+
+
 def handle_dms(me, reel):
     convs = call("GET", f"{me['page']}/conversations", {
         "platform": "instagram",
@@ -544,6 +587,10 @@ def handle_dms(me, reel):
             break
         msgs = cv.get("messages", {}).get("data", [])  # новые — первыми
         if not msgs:
+            continue
+        ours = [x for x in msgs if x.get("from", {}).get("id") == me["id"] or x.get("from", {}).get("username") == me["username"]]
+        if ours and deliver(me, msgs, ours):
+            done += 1
             continue
         author = msgs[0].get("from", {})
         recheck = author.get("id") == me["id"] or author.get("username") == me["username"]

@@ -35,6 +35,7 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           AI_ON: ${{ vars.AI_ON }}
           POST: ${{ inputs.post }}
+          GAMES_SITE: ${{ secrets.GAMES_SITE }}   # адрес сайта с играми: для отправки купленного по «+»
         run: |
           case "${{ inputs.mode }}" in
             test-ai) python test_ai.py ;;

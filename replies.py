@@ -468,6 +468,10 @@ EXPRESS_POSTS = {"DhinjIAotcu"}  # «Звуковой экспресс» — о�
 _PROSTO = r"простокваш|prostokvash|матроскин"
 _SNEG = r"сн[еи]г[еи]р|snegir|однородн"
 _EXPRESS = r"звуков\w*\s+экспрес"
+# «Строение цветка»: в рилсе просят написать слово ЦВЕТОК. Рилс узнаём по подписи или по коду (впишите код в CVETOK_POSTS)
+CVETOK_POSTS = set()
+_CVETOK = r"(?<!\w)цвет(ок|ка|ку)(?!\w)|(?<!\w)опылени"
+_CVETOK_POST = r"строени\w*\s+цветк|цветок,\s+который\s+сам"
 WINTER_PRICE = "2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом"
 COMMENT_REPLY_PROSTO = "Отправила всё про игру «Зима в Простоквашино» вам в директ 📩"
 COMMENT_REPLY_SNEG = "Отправила всё про игру «Снегири на ветке» вам в директ 📩"
@@ -501,6 +505,20 @@ DM_SNEG = (
     f"📚 Каталог всех игр: {CATALOG}"
 )
 
+COMMENT_REPLY_CVETOK = "Отправила всё про игру «Строение цветка» и каталог вам в директ 📩"
+DM_CVETOK = (
+    "Здравствуйте! 😊 Рассказываю про игру «Строение цветка» 🌸\n\n"
+    "• Окружающий мир, 2–4 класс\n"
+    "• Цветок в 3D: повернуть, приблизить, нажать на часть и услышать, зачем она нужна. Озвучены все 25 частей\n"
+    "• Мультфильм об опылении с озвучкой\n"
+    "• Проверка: дети сами находят части\n"
+    "• 📄 В комплекте рабочий лист: закрепить и проверить знания, с ответами\n"
+    "• Доска, компьютер, телефон, можно без интернета\n\n"
+    f"💰 {WINTER_PRICE} — покупается один раз\n\n"
+    f"Чтобы заказать, напишите «Цветок» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+
 
 def is_race_post(permalink="", caption=""):
     return any(c in (permalink or "") for c in RACE_POSTS) or \
@@ -520,6 +538,8 @@ def site_post(permalink="", caption=""):
         return "sneg"
     if any(c in pl for c in EXPRESS_POSTS) or _has(_EXPRESS, cap):
         return "express"
+    if any(c in pl for c in CVETOK_POSTS) or _has(_CVETOK_POST, cap):
+        return "cvetok"
     if is_race_post(pl, cap):
         return "race"
     if is_quiz_post(pl, cap):
@@ -540,6 +560,8 @@ def site_topic(text):
         return "sneg"
     if _has(_EXPRESS, t):
         return "express"
+    if _has(_CVETOK, t):
+        return "cvetok"
     if _has(_RACE, t):
         return "race"
     if _has(_QUIZ, t):
@@ -792,6 +814,8 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         return COMMENT_REPLY_SNEG, DM_SNEG
     if topic == "express":
         return COMMENT_REPLY_EXPRESS, DM_EXPRESS
+    if topic == "cvetok":
+        return COMMENT_REPLY_CVETOK, DM_CVETOK
     if topic == "race":
         return COMMENT_REPLY_RACE, DM_RACE
     if topic == "quiz":
@@ -832,7 +856,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "cvetok": DM_CVETOK, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):
