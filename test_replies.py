@@ -269,7 +269,7 @@ for site, dm, words in [("prosto", DM_PROSTO, ["ПРОСТОКВАШИНО", "С
     for c in words:
         assert classify_comment(c)[1] is dm and classify_dm(c, False) is dm, c
     assert classify_comment("Спасибо 😍", site=site)[1] is None
-    assert "2 500 ₸" in dm
+    assert "2 000 ₸" in dm
 for c in ["Члены предложения цена", "игра про снеговика", "Зимняя копилка"]:
     assert classify_dm(c, False) not in (DM_PROSTO, DM_SNEG), c
 print("Простоквашино и снегири: ok")
@@ -300,7 +300,7 @@ assert classify_comment("Спасибо 😍", site="cvetok")[1] is None
 for c in ["Какие цвета у корон?", "короны 5 цветов", "цветная печать"]:
     assert classify_dm(c, False) is not DM_CVETOK, c
 r = bot.dm_parts(with_warning(DM_CVETOK), single=True)[0]
-assert all(x in r for x in ("рабочий лист", "2 500 ₸", "katalog-igr", "wa.me")), r
+assert all(x in r for x in ("рабочий лист", "2 000 ₸", "katalog-igr", "wa.me")), r
 print("Строение цветка: ok")
 
 # «Солнечная система»
@@ -407,7 +407,7 @@ for name in dir(replies):
             assert not single or len(parts) == 1, name
 for dm in (DM_PROSTO, DM_SNEG):
     r = bot.dm_parts(with_warning(dm), single=True)[0]
-    assert replies.CATALOG in r and replies.WHATSAPP in r and "2 500" in r
+    assert replies.CATALOG in r and replies.WHATSAPP in r and "2 000" in r
 r = bot.dm_parts(with_warning(DM_RACE), single=True)[0]
 assert replies.CATALOG in r and replies.WHATSAPP in r and "1 990" in r
 q = bot.dm_parts(with_warning(DM_QUIZ), single=True)[0]
