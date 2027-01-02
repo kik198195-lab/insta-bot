@@ -257,6 +257,7 @@ DM_PRICES = (
     "«Азбука-пазл», «Оживи свой Казахстан», «Формативное оценивание»\n"
     "• «Числярики» — 1900 ₸ / 420 ₽ / 55 000 сум / 410 сом\n"
     "• «Формула счёта» (гонка на двоих) — 1990 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
+    "• «Солнечная система» (космос, 1–4 класс) — 2000 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
     "• «Зима в Простоквашино» (правописание), «Снегири на ветке» (однородные члены) — 2500 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
     "• «Умная доска», «Своя игра — конструктор», «Новогодний квиз 2027» — 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n"
     "• «Техника чтения» (онлайн-тренажёр, подписка): 1 месяц — 1000 ₸, 3 месяца — 2500 ₸, 1 год — 5000 ₸\n"
@@ -472,6 +473,12 @@ _EXPRESS = r"звуков\w*\s+экспрес"
 CVETOK_POSTS = set()
 _CVETOK = r"(?<!\w)цвет(ок|ка|ку)(?!\w)|(?<!\w)опылени"
 _CVETOK_POST = r"строени\w*\s+цветк|цветок,\s+который\s+сам"
+# «Солнечная система»: космос, планеты, ракета. Рилс узнаём по названию в подписи или по коду
+SOLNCE_POSTS = {"DhsitnBzAql"}
+# игра на заказ «с космосом» и «таблица умножения с ракетами» — не эта игра
+_SOLNCE = (r"^(?![\s\S]*(на\s+заказ|таблиц|умножен))[\s\S]*((?<!\w)солнечн\w*\s+(систем|бур)|(?<!\w)космос|(?<!\w)космическ|"
+           r"(?<!\w)планет(?!ар)|(?<!\w)астроном|(?<!\w)kosmos|фаз\w*\s+луны)")
+SOLNCE_PRICE = "2 000 ₸ / 440 ₽ / 58 000 сум / 430 сом"
 WINTER_PRICE = "2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом"
 COMMENT_REPLY_PROSTO = "Отправила всё про игру «Зима в Простоквашино» вам в директ 📩"
 COMMENT_REPLY_SNEG = "Отправила всё про игру «Снегири на ветке» вам в директ 📩"
@@ -520,6 +527,22 @@ DM_CVETOK = (
 )
 
 
+COMMENT_REPLY_SOLNCE = "Отправила всё про игру «Солнечная система» вам в директ 📩"
+DM_SOLNCE = (
+    "Здравствуйте! 😊 Рассказываю про игру «Солнечная система» 🪐\n\n"
+    "• Окружающий мир и естествознание, 1–4 класс\n"
+    "• Дети сами нажимают «Пуск!», и ракета взлетает\n"
+    "• Полёт к планетам в 3D: они рассказывают о себе голосом\n"
+    "• Свои 10 миссий для каждого класса: порядок планет, день и ночь, времена года, фазы Луны, викторина\n"
+    "• «Солнечная буря»: живая игра всем классом (1–2 класс)\n"
+    "• Доска, компьютер, телефон, можно без интернета\n\n"
+    f"💰 {SOLNCE_PRICE} — покупается один раз\n"
+    "⭐ Есть и в Telegram-канале со ВСЕМИ играми — 12 000 ₸ / 2 600 ₽\n\n"
+    f"Чтобы заказать, напишите «Космос» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
+
+
 def is_race_post(permalink="", caption=""):
     return any(c in (permalink or "") for c in RACE_POSTS) or \
         _has(r"формул\w*\s+сч[её]т", (caption or "")[:300])
@@ -540,6 +563,8 @@ def site_post(permalink="", caption=""):
         return "express"
     if any(c in pl for c in CVETOK_POSTS) or _has(_CVETOK_POST, cap):
         return "cvetok"
+    if any(c in pl for c in SOLNCE_POSTS) or _has(r"солнечн\w*\s+систем", cap):
+        return "solnce"
     if is_race_post(pl, cap):
         return "race"
     if is_quiz_post(pl, cap):
@@ -562,6 +587,8 @@ def site_topic(text):
         return "express"
     if _has(_CVETOK, t):
         return "cvetok"
+    if _has(_SOLNCE, t):
+        return "solnce"
     if _has(_RACE, t):
         return "race"
     if _has(_QUIZ, t):
@@ -816,6 +843,8 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         return COMMENT_REPLY_EXPRESS, DM_EXPRESS
     if topic == "cvetok":
         return COMMENT_REPLY_CVETOK, DM_CVETOK
+    if topic == "solnce":
+        return COMMENT_REPLY_SOLNCE, DM_SOLNCE
     if topic == "race":
         return COMMENT_REPLY_RACE, DM_RACE
     if topic == "quiz":
@@ -856,7 +885,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "cvetok": DM_CVETOK, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "cvetok": DM_CVETOK, "solnce": DM_SOLNCE, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):

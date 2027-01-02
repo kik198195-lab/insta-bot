@@ -303,6 +303,22 @@ r = bot.dm_parts(with_warning(DM_CVETOK), single=True)[0]
 assert all(x in r for x in ("рабочий лист", "2 500 ₸", "katalog-igr", "wa.me")), r
 print("Строение цветка: ok")
 
+# «Солнечная система»
+from replies import DM_SOLNCE, SOLNCE_PRICE
+assert site_post("https://www.instagram.com/reel/DhsitnBzAql/", "") == "solnce"
+assert site_post("", "🪐 «Солнечная система»: одна игра для 1, 2, 3 и 4 класса") == "solnce"
+for c in ["+", "Хочу", "Сколько стоит?", "Можно мне?", "Космос", "🚀 хочу такую игру"]:
+    r = classify_comment(c, site="solnce")
+    assert r[1] is DM_SOLNCE and "₸" not in r[0], c
+for c in ["КОСМОС", "космос 🚀", "Сколько стоит солнечная система?", "есть игра про планеты?", "игра про космос", "солнечная буря", "фазы луны"]:
+    assert classify_comment(c)[1] is DM_SOLNCE and classify_dm(c, False) is DM_SOLNCE, c
+assert classify_comment("Спасибо 😍", site="solnce")[1] is None
+for c in ["Солнечного вам дня!", "планетарий", "Игра на заказ: таблица умножения на 7, с космосом", "таблица умножения с ракетами", "ЦВЕТОК", "ГОНКА"]:
+    assert classify_dm(c, False) is not DM_SOLNCE, c
+r = bot.dm_parts(with_warning(DM_SOLNCE), single=True)[0]
+assert all(x in r for x in ("2 000 ₸", SOLNCE_PRICE, "katalog-igr", "wa.me", "«Космос»")) and "абочий лист" not in r, r
+print("Солнечная система: ok")
+
 # «+» в директе: купленная игра, ссылка и рабочий лист вместе
 import contextlib, io
 import delivery
@@ -353,6 +369,14 @@ for talk in [((CL, "ЦВЕТОК"), (ME, "+")), ((CL, "ЦВЕТОК"), (CL, "о�
              ((CL, "ЦВЕТОК"), (CL, "чек"), (CL, "+"))]:                                                 # «+» написал клиент
     assert not ours(*talk), talk
 assert not ours((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), hours=30)                                  # сутки прошли
+# «Солнечная система»: своя ссылка, про рабочий лист не пишем
+for talk in [((CL, "КОСМОС"), (ME, "Реквизиты: …"), (CL, "чек"), (ME, "+")), ((CL, "Хочу"), (ME, with_warning(DM_SOLNCE)), (CL, "чек"), (ME, "+")),
+             ((CL, "здравствуйте"), (ME, "+ Солнечная система")), ((CL, "чек"), (ME, "+космос"))]:
+    got = ours(*talk)
+    assert len(got) == 1 and f"{SITE}solnechnaya-sistema/\n" in got[0] and f"{SITE}solnechnaya-sistema/komplekt.html" in got[0], talk
+    assert "абочий лист" not in got[0] and "cvetka" not in got[0] and bot.dm_parts(got[0]) == [got[0]], got
+assert not ours((CL, "КОСМОС"), (ME, "+")), "чека нет"
+assert not ours((CL, "КОСМОС"), (CL, "и ЦВЕТОК"), (CL, "чек"), (ME, "+")), "две игры — не угадываем"
 res = plus((CL, "ЦВЕТОК"), (CL, "чек"), (ME, "+"), site="")
 assert not res[0] and "GAMES_SITE" in res[1]
 bot._plus_done.clear()
