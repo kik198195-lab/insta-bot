@@ -319,6 +319,27 @@ r = bot.dm_parts(with_warning(DM_SOLNCE), single=True)[0]
 assert all(x in r for x in ("2 000 ₸", SOLNCE_PRICE, "katalog-igr", "wa.me", "«Космос»")) and "абочий лист" not in r, r
 print("Солнечная система: ok")
 
+# «Доска по русскому языку»: рилс со словом РАЗБОР; не путаем с «Умной доской» и «Доской для склонения»
+import json
+from replies import DM_RUS, RUS_PRICE
+with open("posts/doska-russkiy.json", encoding="utf-8") as f:
+    cap = json.load(f)["caption"]
+assert site_post("", cap) == "rus" and not is_doska_post(cap)
+for c in ["+", "Хочу", "Сколько стоит?", "Можно мне?", "РАЗБОР", "Доска", "Хочу такую доску", "фонетический разбор есть?", "Морфологический разбор"]:
+    r = classify_comment(c, site="rus")
+    assert r[1] is DM_RUS and "₸" not in r[0], c
+for c in ["РАЗБОР", "разбор 🙏", "Разбор пожалуйста", "Разбор, цена?", "«разбор»", "Сколько стоит доска по русскому языку?", "доска для русского языка"]:
+    assert classify_comment(c)[1] is DM_RUS and classify_dm(c, False) is DM_RUS, c
+assert classify_comment("Доска по русскому языку", doska=True)[1] is DM_RUS and classify_comment("Хочу", doska=True)[1] is DM_DOSKA
+assert classify_comment("Умная доска", site="rus")[1] is DM_DOSKA and classify_comment("Спасибо 😍", site="rus")[1] is None
+for c in ["Доска", "умная доска", "Доска для склонения", "Работает на интерактивной доске?", "фонетический разбор", "ЦВЕТОК"]:
+    assert classify_dm(c, False) is not DM_RUS, c
+r = bot.dm_parts(with_warning(DM_RUS), single=True)[0]
+assert all(x in r for x in (RUS_PRICE, "1–11 класс", "katalog-igr", "wa.me", "«Разбор»")), r
+r = bot.dm_parts(with_warning(DM_DOSKA), single=True)[0]
+assert all(x in r for x in ("2700 ₸", "«Разбор»", "katalog-igr", "wa.me")), r
+print("Доска по русскому языку: ok")
+
 # «+» в директе: купленная игра, ссылка и рабочий лист вместе
 import contextlib, io
 import delivery

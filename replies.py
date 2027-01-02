@@ -259,6 +259,7 @@ DM_PRICES = (
     "• «Формула счёта» (гонка на двоих) — 1990 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
     "• «Солнечная система» (космос, 1–4 класс) — 2000 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
     "• «Зима в Простоквашино» (правописание), «Снегири на ветке» (однородные члены), «Строение цветка» — 2000 ₸ / 440 ₽ / 58 000 сум / 430 сом\n"
+    "• «Доска по русскому языку» (все виды разбора, 1–11 класс) — 2500 ₸ / 550 ₽ / 73 000 сум / 540 сом\n"
     "• «Умная доска», «Своя игра — конструктор», «Новогодний квиз 2027» — 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n"
     "• «Техника чтения» (онлайн-тренажёр, подписка): 1 месяц — 1000 ₸, 3 месяца — 2500 ₸, 1 год — 5000 ₸\n"
     "• Сайт-конструктор «Видеоприглашения» — 2500 ₸ / 550 ₽ за 1 месяц\n"
@@ -480,6 +481,24 @@ _SOLNCE = (r"^(?![\s\S]*(на\s+заказ|таблиц|умножен))[\s\S]*(
            r"(?<!\w)планет(?!ар)|(?<!\w)астроном|(?<!\w)kosmos|фаз\w*\s+луны)")
 SOLNCE_PRICE = "2 000 ₸ / 440 ₽ / 58 000 сум / 430 сом"
 WINTER_PRICE = "2 000 ₸ / 440 ₽ / 58 000 сум / 430 сом"  # и «Строение цветка»
+# «Доска по русскому языку»: в рилсе просят написать слово РАЗБОР. Это НЕ «Умная доска» и НЕ «Доска для склонения»
+RUS_POSTS = set()  # код рилса впишите после публикации
+RUS_PRICE = "2 500 ₸ / 550 ₽ / 73 000 сум / 540 сом"
+_RUS = (r"^\W*(?:хочу|можно|слово)?\W*разбор[ыа]?\W*(?:пожалуйста|цена|хочу|можно)?\W*$|"
+        r"доск\w*\s+(?:по|для)\s+(?:урок\w*\s+)?русск")
+COMMENT_REPLY_RUS = "Отправила всё про «Доску по русскому языку» вам в директ 📩"
+DM_RUS = (
+    "Здравствуйте! 😊 Рассказываю про тренажёр «Доска по русскому языку» ✏️\n\n"
+    "• 1–11 класс, 16 разделов: от звуков и слогов до сложных предложений и разбора текста\n"
+    "• Разбор по составу, звуко-буквенный, морфологический, синтаксический, словосочетания\n"
+    "• Доска проверяет сама, ошибка видна сразу\n"
+    "• Можно писать ручкой и маркером, печатать свой текст и менять его размер\n"
+    "• Можно добавить свои предложения, а спорный ответ исправить под себя\n"
+    "• Один файл: доска, компьютер, телефон, без интернета\n\n"
+    f"💰 {RUS_PRICE} — покупается один раз\n\n"
+    f"Чтобы заказать, напишите «Разбор» сюда или в WhatsApp: {WHATSAPP}\n"
+    f"📚 Каталог всех игр: {CATALOG}"
+)
 COMMENT_REPLY_PROSTO = "Отправила всё про игру «Зима в Простоквашино» вам в директ 📩"
 COMMENT_REPLY_SNEG = "Отправила всё про игру «Снегири на ветке» вам в директ 📩"
 DM_PROSTO = (
@@ -555,6 +574,8 @@ def is_quiz_post(permalink="", caption=""):
 def site_post(permalink="", caption=""):
     """'quiz' / 'invite' / 'yolka' — рилс про квиз или один из сайтов по подписке, иначе None."""
     pl, cap = permalink or "", (caption or "")[:300]
+    if any(c in pl for c in RUS_POSTS) or _has(r"доск\w*\s+по\s+русск", cap):
+        return "rus"
     if any(c in pl for c in PROSTO_POSTS) or _has(_PROSTO, cap):
         return "prosto"
     if any(c in pl for c in SNEG_POSTS) or _has(_SNEG, cap):
@@ -579,6 +600,8 @@ def site_post(permalink="", caption=""):
 def site_topic(text):
     """Человек спрашивает про один из сайтов: 'invite' / 'yolka' / None."""
     t = text or ""
+    if _has(_RUS, t):
+        return "rus"
     if _has(_PROSTO, t):
         return "prosto"
     if _has(_SNEG, t):
@@ -676,6 +699,7 @@ DM_DOSKA = (
     "🖍 Ручка, перо и маркер пишут плавно, как на настоящей интерактивной доске.\n"
     "😊 Рефлексия: яркие персонажи для оценки работы на уроке.\n\n"
     "💰 Цена: 2700 ₸ / 590 ₽ / 78 000 сум / 580 сом\n\n"
+    "✏️ Нужны все виды разбора? Это другая, «Доска по русскому языку», 1–11 класс: напишите «Разбор»\n"
     f"📚 Каталог всех игр: {CATALOG}\n"
     f"Для покупки напишите в WhatsApp: {WHATSAPP} 💛"
 )
@@ -811,6 +835,9 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         return (COMMENT_REPLY_GIFT, DM_GIFT_STEPS) if has_gift_word(t) else None
     if is_no_whatsapp(t):
         return COMMENT_REPLY_NO_WA, DM_NO_WA
+    # под рилсом про «Доску по русскому языку» слова «доска» и «фонетический разбор» — про неё, а не про другие игры
+    if not _has(_TROUBLE, t) and (_has(_RUS, t) or site == "rus" and _has(r"разбор|доск", t) and not _has(r"умн\w*\s+доск|склонен", t)):
+        return COMMENT_REPLY_RUS, DM_RUS
     kw = keyword_reply(t)
     if kw:
         return kw
@@ -835,6 +862,8 @@ def classify_comment(text, doska=False, reading=False, gift=False, site=None):
         letters = re.search(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі+?\d]", t)
         if _has(_INTEREST, t) or (letters and not _has(_THANKS, t)):
             topic = site
+    if topic == "rus":
+        return COMMENT_REPLY_RUS, DM_RUS
     if topic == "prosto":
         return COMMENT_REPLY_PROSTO, DM_PROSTO
     if topic == "sneg":
@@ -885,7 +914,7 @@ def classify_dm(text, first_contact):
         return DM_DOSKA
     topic = site_topic(t)
     if topic and not _has(_TROUBLE, t):
-        return {"prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "cvetok": DM_CVETOK, "solnce": DM_SOLNCE, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
+        return {"rus": DM_RUS, "prosto": DM_PROSTO, "sneg": DM_SNEG, "express": DM_EXPRESS, "cvetok": DM_CVETOK, "solnce": DM_SOLNCE, "race": DM_RACE, "quiz": DM_QUIZ, "yolka": DM_YOLKA}.get(topic, DM_INVITE)
     if is_reading(t):
         return DM_READING
     if _has(_BUKVAR, t):
